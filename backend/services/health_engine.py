@@ -59,6 +59,14 @@ EXERCISE_MODERATE_BELOW_MINUTES = 30
 SCREEN_TIME_HIGH_ABOVE_HOURS = 8.0
 SCREEN_TIME_MODERATE_ABOVE_HOURS = 6.0
 
+# Illustrative general adult daily nutritional reference thresholds
+# (Not personalized targets; not applicable to children or clinical populations)
+ADULT_REF_HIGH_SODIUM_MG = 2300.0
+ADULT_REF_HIGH_SATURATED_FAT_G = 22.0
+ADULT_REF_HIGH_ADDED_SUGAR_G = 36.0
+ADULT_REF_LOW_FIBRE_G = 20.0
+ADULT_REF_HIGH_ENERGY_KCAL = 2800.0
+
 # Visualization state score boundaries (0-100 scale)
 WARNING_THRESHOLD = 30
 CRITICAL_THRESHOLD = 60
@@ -105,7 +113,9 @@ def classify_visualization_state(impact_score: int) -> VisualizationState:
     return "normal"
 
 
-def _evaluate_rules(data: LifestyleInput) -> List[_RuleOutcome]:
+def _evaluate_rules(
+    data: LifestyleInput, use_legacy_diet: bool = True
+) -> List[_RuleOutcome]:
     """Evaluate all deterministic lifestyle rules against validated input."""
     outcomes: List[_RuleOutcome] = []
 
@@ -169,25 +179,26 @@ def _evaluate_rules(data: LifestyleInput) -> List[_RuleOutcome]:
             )
         )
 
-    # 4. Junk food frequency -> Heart, Stomach, Liver
-    if data.junk_food_frequency == "high":
-        outcomes.append(
-            _RuleOutcome(
-                factor="Frequent junk food",
-                reason="Frequent junk food",
-                recommendation="Swap processed snacks for whole foods, fruits, and vegetables.",
-                organ_impacts={"heart": 25, "stomach": 35, "liver": 30},
+    # 4. Legacy junk food frequency (only when structured nutrition is unavailable)
+    if use_legacy_diet:
+        if data.junk_food_frequency == "high":
+            outcomes.append(
+                _RuleOutcome(
+                    factor="Frequent junk food",
+                    reason="Frequent junk food",
+                    recommendation="Swap processed snacks for whole foods, fruits, and vegetables.",
+                    organ_impacts={"heart": 25, "stomach": 35, "liver": 30},
+                )
             )
-        )
-    elif data.junk_food_frequency == "moderate":
-        outcomes.append(
-            _RuleOutcome(
-                factor="Moderate junk food",
-                reason="Moderate junk food intake",
-                recommendation="Swap processed snacks for whole foods, fruits, and vegetables.",
-                organ_impacts={"heart": 10, "stomach": 15, "liver": 10},
+        elif data.junk_food_frequency == "moderate":
+            outcomes.append(
+                _RuleOutcome(
+                    factor="Moderate junk food",
+                    reason="Moderate junk food intake",
+                    recommendation="Swap processed snacks for whole foods, fruits, and vegetables.",
+                    organ_impacts={"heart": 10, "stomach": 15, "liver": 10},
+                )
             )
-        )
 
     # 5. Stress level -> Brain, Heart, Stomach
     if data.stress_level == "high":
@@ -276,17 +287,157 @@ def calculate_overall_score(organ_scores: Dict[OrganId, int]) -> int:
     return max(MIN_SCORE, min(MAX_SCORE, raw_score))
 
 
+def _evaluate_structured_nutrition_rules(
+    daily: DailyNutritionSummary,
+) -> Tuple[List[_RuleOutcome], NutritionAssessment, SimulationNutritionSummary]:
+    """Evaluate confirmed daily nutrition totals using general adult reference thresholds."""
+    outcomes: List[_RuleOutcome] = []
+    triggered_rule_names: List[str] = []
+    warnings: List[str] = list(daily.warnings)
+    totals = daily.totals
+
+    if totals.sodium_mg is not None and totals.sodium_mg > ADULT_REF_HIGH_SODIUM_MG:
+        rule_name = "high_sodium_intake"
+        triggered_rule_names.append(rule_name)
+        outcomes.append(
+            _RuleOutcome(
+                factor="High sodium intake",
+                reason="Elevated daily sodium intake (cardiovascular and fluid-balance education)",
+                recommendation="Choose lower-sodium whole foods and compare sodium on packaged food labels.",
+                organ_impacts={"heart": 15, "kidneys": 15},
+            )
+        )
+
+    if (
+        totals.saturated_fat_g is not None
+        and totals.saturated_fat_g > ADULT_REF_HIGH_SATURATED_FAT_G
+    ):
+        rule_name = "high_saturated_fat_intake"
+        triggered_rule_names.append(rule_name)
+        outcomes.append(
+            _RuleOutcome(
+                factor="High saturated fat intake",
+                reason="Elevated saturated fat intake (cardiovascular health education)",
+                recommendation="Balance meals with unsaturated fats such as nuts, seeds, and olive oil.",
+                organ_impacts={"heart": 15},
+            )
+        )
+
+    # Never substitute total_sugar_g for added_sugar_g
+    if (
+        totals.added_sugar_g is not None
+        and totals.added_sugar_g > ADULT_REF_HIGH_ADDED_SUGAR_G
+    ):
+        rule_name = "high_added_sugar_intake"
+        triggered_rule_names.append(rule_name)
+        outcomes.append(
+            _RuleOutcome(
+                factor="High added sugar intake",
+                reason="Elevated added sugar intake (metabolic health education)",
+                recommendation="Limit sweetened drinks and snacks high in added sugars.",
+                organ_impacts={"liver": 15, "heart": 10},
+            )
+        )
+
+    # Never infer inadequate fibre from an incomplete day
+    if (
+        daily.day_complete
+        and totals.fibre_g is not None
+        and totals.fibre_g < ADULT_REF_LOW_FIBRE_G
+    ):
+        rule_name = "low_fibre_intake"
+        triggered_rule_names.append(rule_name)
+        outcomes.append(
+            _RuleOutcome(
+                factor="Low fibre intake",
+                reason="Low daily fibre intake on a completed log (digestive health education)",
+                recommendation="Include fibre-rich foods such as vegetables, legumes, fruits, and whole grains.",
+                organ_impacts={"stomach": 12},
+            )
+        )
+
+    if (
+        totals.calories_kcal is not None
+        and totals.calories_kcal > ADULT_REF_HIGH_ENERGY_KCAL
+    ):
+        rule_name = "unbalanced_energy_intake"
+        triggered_rule_names.append(rule_name)
+        outcomes.append(
+            _RuleOutcome(
+                factor="Unbalanced energy intake",
+                reason="Elevated daily energy intake (energy balance education)",
+                recommendation="Pay attention to portion sizes and balance energy intake with daily activity.",
+                organ_impacts={"liver": 10, "stomach": 10},
+            )
+        )
+
+    if not daily.day_complete:
+        warnings.append("Daily nutritional intake may be incomplete.")
+
+    status_value = "available" if daily.day_complete and not daily.contains_estimates else "partial_data"
+    assessment = NutritionAssessment(
+        status=status_value,
+        triggered_rules=triggered_rule_names,
+        warnings=_deduplicate_preserve_order(warnings),
+    )
+    summary = SimulationNutritionSummary(
+        date=daily.date,
+        calories_kcal=totals.calories_kcal,
+        protein_g=totals.protein_g,
+        carbohydrates_g=totals.carbohydrates_g,
+        fat_g=totals.fat_g,
+        fibre_g=totals.fibre_g,
+        total_sugar_g=totals.total_sugar_g,
+        added_sugar_g=totals.added_sugar_g,
+        sodium_mg=totals.sodium_mg,
+        day_complete=daily.day_complete,
+        contains_estimates=daily.contains_estimates,
+    )
+    return outcomes, assessment, summary
+
+
 def evaluate_lifestyle_rules(
     data: LifestyleInput,
+    daily_nutrition: Optional[DailyNutritionSummary] = None,
 ) -> Tuple[
     int,
     Dict[OrganId, int],
     Dict[OrganId, List[str]],
     List[str],
     List[EducationalRecommendation],
+    Optional[NutritionAssessment],
+    Optional[SimulationNutritionSummary],
 ]:
     """Run deterministic rule evaluation and return scores, reasons, and recommendations."""
-    outcomes = _evaluate_rules(data)
+    has_confirmed_nutrition = (
+        daily_nutrition is not None and daily_nutrition.entry_count > 0
+    )
+
+    if has_confirmed_nutrition:
+        # Structured nutrition replaces legacy junk_food_frequency / diet_quality rules
+        outcomes = _evaluate_rules(data, use_legacy_diet=False)
+        nut_outcomes, nut_assessment, nut_summary = _evaluate_structured_nutrition_rules(
+            daily_nutrition  # type: ignore[arg-type]
+        )
+        outcomes.extend(nut_outcomes)
+    elif data.junk_food_frequency is not None:
+        outcomes = _evaluate_rules(data, use_legacy_diet=True)
+        nut_assessment = NutritionAssessment(
+            status="legacy_fallback",
+            triggered_rules=[],
+            warnings=[
+                "No confirmed food log entries found; evaluated legacy diet input for backwards compatibility."
+            ],
+        )
+        nut_summary = None
+    else:
+        outcomes = _evaluate_rules(data, use_legacy_diet=False)
+        nut_assessment = NutritionAssessment(
+            status="unavailable",
+            triggered_rules=[],
+            warnings=["No confirmed nutrition data available for the selected date."],
+        )
+        nut_summary = None
 
     organ_scores: Dict[OrganId, int] = {organ: 0 for organ in ORGAN_IDS}  # type: ignore[misc]
     organ_reasons: Dict[OrganId, List[str]] = {organ: [] for organ in ORGAN_IDS}  # type: ignore[misc]
@@ -320,6 +471,8 @@ def evaluate_lifestyle_rules(
         organ_reasons,
         _deduplicate_preserve_order(triggered_factors),
         structured_recommendations,
+        nut_assessment,
+        nut_summary,
     )
 
 
@@ -331,6 +484,8 @@ class EngineResult:
     organs: Dict[OrganId, OrganImpact]
     triggered_factors: List[str]
     recommendations: List[EducationalRecommendation]
+    nutrition_assessment: Optional[NutritionAssessment] = None
+    nutrition_summary: Optional[SimulationNutritionSummary] = None
 
 
 def get_visualization_metadata(state: VisualizationState) -> Tuple[str, AnimationId]:
@@ -359,7 +514,10 @@ def build_organ_impacts(
     return organs
 
 
-def analyze_lifestyle(data: LifestyleInput) -> EngineResult:
+def analyze_lifestyle(
+    data: LifestyleInput,
+    daily_nutrition: Optional[DailyNutritionSummary] = None,
+) -> EngineResult:
     """Run deterministic lifestyle rules and attach 3D visualization metadata."""
     (
         overall_score,
@@ -367,13 +525,17 @@ def analyze_lifestyle(data: LifestyleInput) -> EngineResult:
         organ_reasons,
         triggered_factors,
         recommendations,
-    ) = evaluate_lifestyle_rules(data)
+        nutrition_assessment,
+        nutrition_summary,
+    ) = evaluate_lifestyle_rules(data, daily_nutrition=daily_nutrition)
     organs = build_organ_impacts(organ_scores, organ_reasons)
     return EngineResult(
         overall_score=overall_score,
         organs=organs,
         triggered_factors=triggered_factors,
         recommendations=recommendations,
+        nutrition_assessment=nutrition_assessment,
+        nutrition_summary=nutrition_summary,
     )
 
 
