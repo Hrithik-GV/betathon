@@ -1,11 +1,7 @@
 /**
- * Configurable mapping between actual mesh names found in Member 3's GLB scene
- * hierarchy (public/models/human-body.glb) and BODYVERSE logical organ IDs.
- *
- * Inspected GLB mesh names:
- * - Organ meshes: Brain, Heart, Lungs, Liver, Stomach, Intestines, Kidneys
- * - Contextual / structural meshes: Skeletal_System, Muscular_System,
- *   Nervous_Network, Vascular_Network, Airways_And_Diaphragm, Outer_Body_Shell
+ * Configurable mapping between actual mesh names in public/models/human-body.glb
+ * and Member 2's standardized backend organ IDs:
+ * ('brain', 'heart', 'lungs', 'liver', 'kidneys', 'stomach').
  */
 
 export const EXACT_ORGAN_MESH_MAP = {
@@ -14,8 +10,8 @@ export const EXACT_ORGAN_MESH_MAP = {
   Lungs: 'lungs',
   Liver: 'liver',
   Kidneys: 'kidneys',
-  Stomach: 'gut',
-  Intestines: 'gut',
+  Stomach: 'stomach',
+  Intestines: 'stomach',
 };
 
 export const STRUCTURAL_MESH_NAMES = new Set([
@@ -30,8 +26,7 @@ export const STRUCTURAL_MESH_NAMES = new Set([
 export const OUTER_SHELL_MESH_NAMES = new Set(['Outer_Body_Shell']);
 
 /**
- * Resolves a GLB mesh name to a BODYVERSE organ ID using the exact mesh map first,
- * with optional keyword fallback for future compatible GLB revisions.
+ * Resolves a GLB mesh name to a standardized organ ID.
  */
 export function resolveOrganIdForMesh(
   meshName,
@@ -54,7 +49,6 @@ export function resolveOrganIdForMesh(
     return null;
   }
 
-  // Fallback keyword match only for non-structural meshes if a different GLB is loaded
   const keywordMatch = organsCatalog.find((organ) =>
     organ.meshKeywords?.some((kw) => normalized.includes(kw))
   );

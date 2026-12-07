@@ -9,7 +9,7 @@ function OrganNode({ organ, isSelected, hasAnySelection, visualizationMode, onSe
   const matRefs = useRef([]);
   const [hovered, setHovered] = useState(false);
 
-  const impactHex = getImpactMeta(organ.impactCategory).hex;
+  const impactHex = getImpactMeta(organ.status).hex;
   const targetColor = useMemo(() => {
     const base = new THREE.Color(visualizationMode === 'anatomical' ? '#C7B6A8' : impactHex);
     if (hasAnySelection && !isSelected && !hovered) {
@@ -27,8 +27,9 @@ function OrganNode({ organ, isSelected, hasAnySelection, visualizationMode, onSe
     if (groupRef.current) {
       const t = clock.getElapsedTime();
       if (organ.id === 'heart') {
-        const beatRate = 1.15 + habits.stressLevel * 0.08;
-        const pulse = 1 + Math.pow(Math.max(0, Math.sin(t * beatRate * Math.PI)), 6) * 0.07;
+        const stressFreq =
+          habits.stress_level === 'high' ? 1.85 : habits.stress_level === 'moderate' ? 1.45 : 1.15;
+        const pulse = 1 + Math.pow(Math.max(0, Math.sin(t * stressFreq * Math.PI)), 6) * 0.07;
         groupRef.current.scale.setScalar(pulse);
       } else if (organ.id === 'lungs') {
         const breath = 1 + Math.sin(t * 1.45) * 0.03;
@@ -108,7 +109,7 @@ function OrganNode({ organ, isSelected, hasAnySelection, visualizationMode, onSe
             </mesh>
           </group>
         );
-      case 'gut':
+      case 'stomach':
       default:
         return (
           <group>
@@ -125,7 +126,7 @@ function OrganNode({ organ, isSelected, hasAnySelection, visualizationMode, onSe
     }
   };
 
-  const impactMeta = getImpactMeta(organ.impactCategory);
+  const impactMeta = getImpactMeta(organ.status);
 
   return (
     <group
@@ -167,7 +168,7 @@ function OrganNode({ organ, isSelected, hasAnySelection, visualizationMode, onSe
 }
 
 /**
- * Fallback placeholder human silhouette used only when no GLB file is available.
+ * Fallback placeholder silhouette used only when no GLB file is available.
  */
 export function HumanPlaceholderModel({
   organs,

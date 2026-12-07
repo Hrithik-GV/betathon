@@ -1,98 +1,232 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LifestyleContext } from '../hooks/useLifestyle';
-import { analyzeLifestyleInputs, checkBackendHealth } from '../services/analysisService';
+import {
+  checkBackendHealth,
+  fetchBackendLifestyleAnalysis,
+} from '../services/analysisService';
+import { runMockLifestyleAnalysis } from '../services/mockAnalysisService';
 import { DEFAULT_LIFESTYLE_INPUTS, HABIT_PRESETS } from '../utilities/habitPresets';
-import { LIFESTYLE_BOUNDS, validateLifestyleInputs } from '../utilities/lifestyleValidation';
-import { buildEducationalAnalysis } from '../utilities/organModel';
+import {
+  LIFESTYLE_BOUNDS,
+  validateLifestyleInputs,
+} from '../utilities/lifestyleValidation';
 
 export function LifestyleProvider({ children }) {
   const [habits, setHabits] = useState(DEFAULT_LIFESTYLE_INPUTS);
   const [draftNumbers, setDraftNumbers] = useState({});
   const [activePresetId, setActivePresetId] = useState('baseline');
 
-  // Overview mode when selectedOrganId is null
   const [selectedOrganId, setSelectedOrganId] = useState(null);
-  const [cameraView, setCameraView] = useState('anterior'); // 'anterior' | 'lateral' | 'focused'
-  const [visualizationMode, setVisualizationMode] = useState('impact'); // 'impact' | 'anatomical'
+  const [cameraView, setCameraView] = useState('anterior');
+  const [visualizationMode, setVisualizationMode] = useState('impact');
 
-  const [analysis, setAnalysis] = useState(() => ({
-    ...buildEducationalAnalysis(DEFAULT_LIFESTYLE_INPUTS),
-    analyzedAt: new Date().toISOString(),
-  }));
-  const [analysisSource, setAnalysisSource] = useState('mock-demo');
-  const [backendConnected, setBackendConnected] = useState(false);
+  // Synchronous initial placeholder analysis in Demo Mode until backend health resolves
+  const [analysis, setAnalysis] = useState(null);
+  const [dataMode, setDataMode] = useState('demo'); // 'backend' | 'demo'
+  const [backendConnected, setBackendConnected] = useState(null); // null = checking, true, false
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisError, setAnalysisError] = useState(null);
   const [hasPendingChanges, setHasPendingChanges] = useState(false);
 
-  const activeRequestRef = useRef(null);
+  // Race-condition & duplicate-submission guards
+  const requestSeqRef = useRef(0);
+  const activeControllerRef = useRef(null);
+  const isAnalyzingRef = useRef(false);
+  const lastSubmittedSignatureRef = useRef(null);
 
   const validation = useMemo(
     () => validateLifestyleInputs(habits, draftNumbers),
     [habits, draftNumbers]
   );
 
-  const probeBackend = useCallback(async () => {
-    const online = await checkBackendHealth();
-    setBackendConnected(online);
-    return online;
+  const executeDemoAnalysis = useCallback(async (targetHabits, { immediate = false } = {}) => {
+    const reqId = ++requestSeqRef.current;
+    activeControllerRef.current?.abort();
+    const controller = new AbortController();
+    activeControllerRef.current = controller;
+
+    if (!immediate) {
+      isAnalyzingRef.current = true;
+      setIsAnalyzing(true);
+    }
+    setAnalysisError(null);
+
+    try {
+      const demoResult = await runMockLifestyleAnalysis(targetHabits, {
+        signal: controller.signal,
+        immediate,
+      });
+
+      if (reqId !== requestSeqRef.current || controller.signal.aborted) {
+        return false;
+      }
+
+      setAnalysis(demoResult);
+      setDataMode('demo');
+      setHasPendingChanges(false);
+      return true;
+    } catch (err) {
+      if (err?.name === 'AbortError') return false;
+      if (reqId === requestSeqRef.current) {
+        setAnalysisError('Unable to run local demo simulation.');
+      }
+      return false;
+    } finally {
+      if (reqId === requestSeqRef.current && !immediate) {
+        isAnalyzingRef.current = false;
+        setIsAnalyzing(false);
+      }
+    }
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    checkBackendHealth().then((online) => {
-      if (active) setBackendConnected(online);
-    });
-    return () => {
-      active = false;
-      activeRequestRef.current?.abort();
-    };
-  }, []);
-
-  const runAnalysis = useCallback(
-    async (targetHabits = habits, { immediateMock = false } = {}) => {
+  const executeBackendAnalysis = useCallback(
+    async (targetHabits, { force = false } = {}) => {
       const check = validateLifestyleInputs(targetHabits, {});
       if (!check.isValid) {
         setAnalysisError('Resolve highlighted input validation errors before analyzing.');
         return false;
       }
 
-      activeRequestRef.current?.abort();
-      const controller = new AbortController();
-      activeRequestRef.current = controller;
+      const signature = JSON.stringify(targetHabits);
 
+      // Duplicate submission prevention while identical request is in-flight
+      if (isAnalyzingRef.current && lastSubmittedSignatureRef.current === signature && !force) {
+        return false;
+      }
+
+      // Prevent redundant re-submission when already synced to backend with identical inputs
+      if (
+        !force &&
+        !isAnalyzingRef.current &&
+        dataMode === 'backend' &&
+        !hasPendingChanges &&
+        !analysisError &&
+        lastSubmittedSignatureRef.current === signature
+      ) {
+        return false;
+      }
+
+      const reqId = ++requestSeqRef.current;
+      activeControllerRef.current?.abort();
+      const controller = new AbortController();
+      activeControllerRef.current = controller;
+
+      lastSubmittedSignatureRef.current = signature;
+      isAnalyzingRef.current = true;
       setIsAnalyzing(true);
       setAnalysisError(null);
 
       try {
-        const { data, source } = await analyzeLifestyleInputs(targetHabits, {
-          preferBackend: backendConnected,
+        const result = await fetchBackendLifestyleAnalysis(targetHabits, {
           signal: controller.signal,
-          immediateMock,
         });
 
-        if (controller.signal.aborted) return false;
+        // Guard against outdated responses overwriting newer results
+        if (reqId !== requestSeqRef.current || controller.signal.aborted) {
+          return false;
+        }
 
-        setAnalysis(data);
-        setAnalysisSource(source);
+        setBackendConnected(true);
+        setAnalysis(result);
+        setDataMode('backend');
         setHasPendingChanges(false);
         return true;
       } catch (error) {
-        if (error?.name === 'AbortError' || error?.code === 'ERR_CANCELED') {
+        if (error?.isAborted || reqId !== requestSeqRef.current) {
           return false;
         }
-        setAnalysisError(
-          'Unable to complete lifestyle analysis. Check your inputs or retry.'
-        );
+
+        // Do NOT silently replace a failed backend request with mock data
+        if (error?.code === 'NETWORK_ERROR' || error?.code === 'TIMEOUT') {
+          setBackendConnected(false);
+        }
+        setAnalysisError(error?.message || 'Backend analysis request failed.');
         return false;
       } finally {
-        if (!controller.signal.aborted) {
+        if (reqId === requestSeqRef.current) {
+          isAnalyzingRef.current = false;
           setIsAnalyzing(false);
         }
       }
     },
-    [backendConnected, habits]
+    [analysisError, dataMode, hasPendingChanges]
   );
+
+  // Initial health check & startup analysis
+  useEffect(() => {
+    let mounted = true;
+    const healthController = new AbortController();
+
+    async function initialize() {
+      const healthy = await checkBackendHealth(healthController.signal);
+      if (!mounted) return;
+
+      setBackendConnected(healthy);
+
+      if (healthy) {
+        const ok = await executeBackendAnalysis(DEFAULT_LIFESTYLE_INPUTS, { force: true });
+        if (!ok && mounted) {
+          await executeDemoAnalysis(DEFAULT_LIFESTYLE_INPUTS, { immediate: true });
+        }
+      } else {
+        await executeDemoAnalysis(DEFAULT_LIFESTYLE_INPUTS, { immediate: true });
+      }
+    }
+
+    initialize();
+
+    return () => {
+      mounted = false;
+      healthController.abort();
+      activeControllerRef.current?.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const probeBackend = useCallback(async () => {
+    const healthy = await checkBackendHealth();
+    setBackendConnected(healthy);
+    if (healthy) {
+      await executeBackendAnalysis(habits, { force: true });
+    } else {
+      setAnalysisError(
+        'FastAPI backend is not reachable. Start the backend server or continue in Demo Mode.'
+      );
+    }
+    return healthy;
+  }, [executeBackendAnalysis, habits]);
+
+  const analyzeLifestyle = useCallback(
+    async ({ forceBackendRetry = false } = {}) => {
+      if (isAnalyzingRef.current) return false;
+
+      const check = validateLifestyleInputs(habits, draftNumbers);
+      if (!check.isValid) {
+        setAnalysisError('Resolve highlighted input validation errors before analyzing.');
+        return false;
+      }
+
+      if (backendConnected || forceBackendRetry) {
+        return executeBackendAnalysis(habits, { force: forceBackendRetry });
+      }
+
+      // Re-check health once before falling back to explicit Demo Mode
+      const healthy = await checkBackendHealth();
+      setBackendConnected(healthy);
+
+      if (healthy) {
+        return executeBackendAnalysis(habits, { force: true });
+      }
+
+      return executeDemoAnalysis(habits, { immediate: false });
+    },
+    [backendConnected, draftNumbers, executeBackendAnalysis, executeDemoAnalysis, habits]
+  );
+
+  const switchToDemoMode = useCallback(() => {
+    setAnalysisError(null);
+    return executeDemoAnalysis(habits, { immediate: false });
+  }, [executeDemoAnalysis, habits]);
 
   const updateHabit = useCallback((key, value) => {
     setActivePresetId(null);
@@ -124,6 +258,7 @@ export function LifestyleProvider({ children }) {
       rawString !== '' &&
       Number.isFinite(parsed) &&
       rule &&
+      (!rule.isInteger || Number.isInteger(parsed)) &&
       parsed >= rule.min &&
       parsed <= rule.max
     ) {
@@ -141,7 +276,14 @@ export function LifestyleProvider({ children }) {
       const raw = prev[key];
       const parsed = Number(raw);
       const rule = LIFESTYLE_BOUNDS[key];
-      if (raw !== '' && Number.isFinite(parsed) && rule && parsed >= rule.min && parsed <= rule.max) {
+      if (
+        raw !== '' &&
+        Number.isFinite(parsed) &&
+        rule &&
+        (!rule.isInteger || Number.isInteger(parsed)) &&
+        parsed >= rule.min &&
+        parsed <= rule.max
+      ) {
         const next = { ...prev };
         delete next[key];
         return next;
@@ -160,21 +302,10 @@ export function LifestyleProvider({ children }) {
     setHasPendingChanges(true);
   }, []);
 
-  const applyRecommendationPatch = useCallback(
-    (patch) => {
-      if (!patch) return;
-      const nextHabits = { ...habits, ...patch };
-      setActivePresetId(null);
-      setDraftNumbers({});
-      setAnalysisError(null);
-      setHabits(nextHabits);
-      runAnalysis(nextHabits, { immediateMock: false });
-    },
-    [habits, runAnalysis]
-  );
-
   const resetLifestyle = useCallback(() => {
-    activeRequestRef.current?.abort();
+    activeControllerRef.current?.abort();
+    isAnalyzingRef.current = false;
+    lastSubmittedSignatureRef.current = null;
     const defaults = { ...DEFAULT_LIFESTYLE_INPUTS };
     setActivePresetId('baseline');
     setDraftNumbers({});
@@ -182,12 +313,13 @@ export function LifestyleProvider({ children }) {
     setAnalysisError(null);
     setIsAnalyzing(false);
     setHasPendingChanges(false);
-    setAnalysis({
-      ...buildEducationalAnalysis(defaults),
-      analyzedAt: new Date().toISOString(),
-    });
-    setAnalysisSource('mock-demo');
-  }, []);
+
+    if (backendConnected) {
+      executeBackendAnalysis(defaults, { force: true });
+    } else {
+      executeDemoAnalysis(defaults, { immediate: true });
+    }
+  }, [backendConnected, executeBackendAnalysis, executeDemoAnalysis]);
 
   const clearAnalysisError = useCallback(() => {
     setAnalysisError(null);
@@ -207,7 +339,8 @@ export function LifestyleProvider({ children }) {
     setCameraView('anterior');
   }, []);
 
-  const selectedOrgan = selectedOrganId ? analysis.organs[selectedOrganId] || null : null;
+  const selectedOrgan =
+    selectedOrganId && analysis?.organs ? analysis.organs[selectedOrganId] || null : null;
 
   const value = useMemo(
     () => ({
@@ -218,7 +351,7 @@ export function LifestyleProvider({ children }) {
       selectedOrganId,
       selectedOrgan,
       analysis,
-      analysisSource,
+      dataMode,
       backendConnected,
       isAnalyzing,
       analysisError,
@@ -233,9 +366,10 @@ export function LifestyleProvider({ children }) {
       updateNumericDraft,
       commitNumericDraft,
       applyPreset,
-      applyRecommendationPatch,
       resetLifestyle,
-      analyzeLifestyle: () => runAnalysis(habits),
+      analyzeLifestyle,
+      retryBackendAnalysis: () => analyzeLifestyle({ forceBackendRetry: true }),
+      switchToDemoMode,
       clearAnalysisError,
       probeBackend,
     }),
@@ -247,7 +381,7 @@ export function LifestyleProvider({ children }) {
       selectedOrganId,
       selectedOrgan,
       analysis,
-      analysisSource,
+      dataMode,
       backendConnected,
       isAnalyzing,
       analysisError,
@@ -260,9 +394,9 @@ export function LifestyleProvider({ children }) {
       updateNumericDraft,
       commitNumericDraft,
       applyPreset,
-      applyRecommendationPatch,
       resetLifestyle,
-      runAnalysis,
+      analyzeLifestyle,
+      switchToDemoMode,
       clearAnalysisError,
       probeBackend,
     ]

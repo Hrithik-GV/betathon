@@ -10,7 +10,7 @@ export function MethodologyFooter() {
           </span>
         </div>
         <div className="font-mono text-[10px] uppercase tracking-wider text-[#7E827D]">
-          Specimen: /models/human-body.glb · API: /api/analyze
+          Specimen: /models/human-body.glb · Endpoint: POST /api/lifestyle/analyze
         </div>
       </div>
     </footer>

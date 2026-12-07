@@ -42,8 +42,9 @@ function findFirstOrganIntersection(intersections) {
 
 /**
  * Loads Member 3's GLB asset with useGLTF, normalizes scale/grounding,
- * clones materials per mesh, smoothly interpolates between Original Anatomy
- * and Lifestyle Impact colors, and keeps selection visually distinct.
+ * clones materials per mesh, smoothly transitions colors based on backend
+ * visualization status ('normal' | 'warning' | 'critical') and animation mode,
+ * and keeps organ selection visually distinct.
  */
 export function HumanGlbModel({
   modelPath,
@@ -165,14 +166,14 @@ export function HumanGlbModel({
     };
   }, []);
 
-  // Smooth material color & selection highlight interpolation per frame
   const organMap = useMemo(
     () => Object.fromEntries(organs.map((o) => [o.id, o])),
     [organs]
   );
 
-  useFrame((_, delta) => {
+  useFrame(({ clock }, delta) => {
     const step = Math.min(1, delta * 5.5);
+    const t = clock.getElapsedTime();
 
     for (const mesh of organMeshes) {
       const organId = mesh.userData.organId;
@@ -183,21 +184,29 @@ export function HumanGlbModel({
       const isHovered = hoveredOrganId === organId;
       const hasAnySelection = Boolean(selectedOrganId);
 
-      const impactHex = getImpactMeta(organ.impactCategory).hex;
+      const impactHex = getImpactMeta(organ.status).hex;
       impactScratch.current.set(impactHex);
+
+      // Subtle pulse modulation driven by backend animation field ('idle' | 'pulse' | 'intense_pulse')
+      let pulseBoost = 0;
+      if (visualizationMode === 'impact') {
+        if (organ.animation === 'intense_pulse') {
+          pulseBoost = (Math.sin(t * 3.4) * 0.5 + 0.5) * 0.14;
+        } else if (organ.animation === 'pulse') {
+          pulseBoost = (Math.sin(t * 2.0) * 0.5 + 0.5) * 0.07;
+        }
+      }
 
       const materials = getMaterialsList(mesh.material);
       for (const mat of materials) {
         const origColor = mat.userData?.originalColor;
         if (mat.color && origColor) {
           if (visualizationMode === 'impact') {
-            // Preserve texture shading while shifting strongly toward impact category color
             scratchColor.current.copy(origColor).lerp(impactScratch.current, 0.78);
           } else {
             scratchColor.current.copy(origColor);
           }
 
-          // Gently recede unselected organs when one organ is actively inspected
           if (hasAnySelection && !isSelected && !isHovered) {
             scratchColor.current.multiplyScalar(0.56);
           }
@@ -205,17 +214,17 @@ export function HumanGlbModel({
           mat.color.lerp(scratchColor.current, step);
         }
 
-        // Selection & hover use crisp neutral ivory emissive lift (distinct from green/amber/rust)
         if ('emissive' in mat && mat.emissive) {
-          const targetEmissive =
-            isSelected || isHovered
-              ? HIGHLIGHT_IVORY
-              : mat.userData?.originalEmissive || ZERO_COLOR;
-          const targetIntensity = isSelected
-            ? 0.28
-            : isHovered
-              ? 0.18
-              : mat.userData?.originalEmissiveIntensity ?? 0;
+          let targetEmissive = mat.userData?.originalEmissive || ZERO_COLOR;
+          let targetIntensity = mat.userData?.originalEmissiveIntensity ?? 0;
+
+          if (isSelected || isHovered) {
+            targetEmissive = HIGHLIGHT_IVORY;
+            targetIntensity = isSelected ? 0.28 : 0.18;
+          } else if (pulseBoost > 0) {
+            targetEmissive = impactScratch.current;
+            targetIntensity = pulseBoost;
+          }
 
           mat.emissive.lerp(targetEmissive, step);
           mat.emissiveIntensity = THREE.MathUtils.lerp(
@@ -234,7 +243,7 @@ export function HumanGlbModel({
     ? organBounds[activeTooltipOrganId]?.labelAnchor
     : null;
   const tooltipImpact = activeTooltipOrgan
-    ? getImpactMeta(activeTooltipOrgan.impactCategory)
+    ? getImpactMeta(activeTooltipOrgan.status)
     : null;
 
   return (
@@ -270,7 +279,6 @@ export function HumanGlbModel({
         <primitive object={normalizedScene} />
       </group>
 
-      {/* Clean Anatomical Museum Tooltip */}
       {activeTooltipOrgan && activeTooltipAnchor && tooltipImpact && (
         <Html
           position={activeTooltipAnchor}

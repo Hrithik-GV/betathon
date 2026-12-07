@@ -1,6 +1,6 @@
 export const IMPACT_CATEGORY_META = {
-  supportive: {
-    key: 'supportive',
+  normal: {
+    key: 'normal',
     label: 'Supportive lifestyle habits',
     shortLabel: 'Supportive',
     hex: '#48634D',
@@ -8,8 +8,8 @@ export const IMPACT_CATEGORY_META = {
     bgClass: 'bg-[#48634D]',
     borderClass: 'border-[#48634D]',
   },
-  improvable: {
-    key: 'improvable',
+  warning: {
+    key: 'warning',
     label: 'Habits worth improving',
     shortLabel: 'Worth Improving',
     hex: '#B3832D',
@@ -17,8 +17,8 @@ export const IMPACT_CATEGORY_META = {
     bgClass: 'bg-[#B3832D]',
     borderClass: 'border-[#B3832D]',
   },
-  adverse: {
-    key: 'adverse',
+  critical: {
+    key: 'critical',
     label: 'Potentially adverse lifestyle impact',
     shortLabel: 'Adverse Impact',
     hex: '#B84F38',
@@ -29,13 +29,13 @@ export const IMPACT_CATEGORY_META = {
 };
 
 export const IMPACT_CATEGORIES_LIST = [
-  IMPACT_CATEGORY_META.supportive,
-  IMPACT_CATEGORY_META.improvable,
-  IMPACT_CATEGORY_META.adverse,
+  IMPACT_CATEGORY_META.normal,
+  IMPACT_CATEGORY_META.warning,
+  IMPACT_CATEGORY_META.critical,
 ];
 
-export function getImpactMeta(category) {
-  return IMPACT_CATEGORY_META[category] || IMPACT_CATEGORY_META.improvable;
+export function getImpactMeta(status) {
+  return IMPACT_CATEGORY_META[status] || IMPACT_CATEGORY_META.warning;
 }
 
 export function toRomanNumeral(num) {

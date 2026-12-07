@@ -1,10 +1,11 @@
 import { useProgress } from '@react-three/drei';
 import { Canvas } from '@react-three/fiber';
 import { Crosshair, Maximize2, Pause, Play, RotateCcw } from 'lucide-react';
-import { Suspense, useCallback, useState } from 'react';
+import { Suspense, useCallback, useMemo, useState } from 'react';
 import { useLifestyle } from '../../hooks/useLifestyle';
 import { useModelAvailability } from '../../hooks/useModelAvailability';
 import { getImpactMeta, IMPACT_CATEGORIES_LIST } from '../../utilities/formatters';
+import { ORGANS_CATALOG } from '../../utilities/organModel';
 import { CameraRig } from './CameraRig';
 import { HumanGlbModel } from './HumanGlbModel';
 import { HumanPlaceholderModel } from './HumanPlaceholderModel';
@@ -73,9 +74,23 @@ export function HumanViewport() {
     organBounds: null,
   });
 
+  const organList = useMemo(
+    () =>
+      analysis?.organList ||
+      ORGANS_CATALOG.map((item) => ({
+        ...item,
+        status: 'normal',
+        impact_score: 0,
+        animation: 'idle',
+      })),
+    [analysis]
+  );
+
   const activeImpact = selectedOrgan
-    ? getImpactMeta(selectedOrgan.impactCategory)
-    : getImpactMeta(analysis.overallCategory);
+    ? getImpactMeta(selectedOrgan.status)
+    : analysis
+      ? getImpactMeta(analysis.overallCategory)
+      : getImpactMeta('normal');
 
   const handleSceneInspected = useCallback(({ inspection, organBounds }) => {
     setSceneMeta({ inspection, organBounds });
@@ -109,7 +124,7 @@ export function HumanViewport() {
             {isAnalyzing && (
               <>
                 <span className="text-[#202420]/25">/</span>
-                <span className="text-[#48634D]">UPDATING…</span>
+                <span className="text-[#48634D]">ANALYZING…</span>
               </>
             )}
           </div>
@@ -123,9 +138,7 @@ export function HumanViewport() {
           </div>
         </div>
 
-        {/* Controls Group: Appearance Toggle + Camera Controls */}
         <div className="flex flex-wrap items-center gap-2">
-          {/* Appearance Mode Toggle */}
           <div
             role="group"
             aria-label="3D visualization appearance mode"
@@ -157,7 +170,6 @@ export function HumanViewport() {
             </button>
           </div>
 
-          {/* Camera Controls */}
           <div className="flex items-center border border-[#202420]/20 bg-[#F5F3ED] text-[11px] font-medium">
             <button
               type="button"
@@ -268,7 +280,7 @@ export function HumanViewport() {
               onError={(msg) => setRenderError(msg)}
               fallback={
                 <HumanPlaceholderModel
-                  organs={analysis.organList}
+                  organs={organList}
                   selectedOrganId={selectedOrganId}
                   visualizationMode={visualizationMode}
                   onSelectOrgan={handleSelectOrganAndFocus}
@@ -279,7 +291,7 @@ export function HumanViewport() {
               <Suspense fallback={null}>
                 <HumanGlbModel
                   modelPath={modelPath}
-                  organs={analysis.organList}
+                  organs={organList}
                   selectedOrganId={selectedOrganId}
                   visualizationMode={visualizationMode}
                   onSelectOrgan={handleSelectOrganAndFocus}
@@ -289,7 +301,7 @@ export function HumanViewport() {
             </ModelErrorBoundary>
           ) : (
             <HumanPlaceholderModel
-              organs={analysis.organList}
+              organs={organList}
               selectedOrganId={selectedOrganId}
               visualizationMode={visualizationMode}
               onSelectOrgan={handleSelectOrganAndFocus}
@@ -350,9 +362,9 @@ export function HumanViewport() {
             >
               Overview
             </button>
-            {analysis.organList.map((organ) => {
+            {organList.map((organ) => {
               const active = organ.id === selectedOrganId;
-              const impactColor = getImpactMeta(organ.impactCategory).hex;
+              const impactColor = getImpactMeta(organ.status).hex;
               return (
                 <button
                   key={organ.id}

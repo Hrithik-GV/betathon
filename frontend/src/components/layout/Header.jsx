@@ -5,14 +5,24 @@ import { getImpactMeta } from '../../utilities/formatters';
 export function Header() {
   const {
     analysis,
-    analysisSource,
+    dataMode,
     backendConnected,
     isAnalyzing,
     resetLifestyle,
     probeBackend,
   } = useLifestyle();
 
-  const overallMeta = getImpactMeta(analysis.overallCategory);
+  const overallMeta = analysis ? getImpactMeta(analysis.overallCategory) : null;
+
+  const sourceLabel = isAnalyzing
+    ? 'Analyzing…'
+    : dataMode === 'backend' && analysis?.ai_source === 'gemini'
+      ? 'Backend · Gemini AI'
+      : dataMode === 'backend' && analysis?.ai_source === 'rule_based_fallback'
+        ? 'Backend · Rule Fallback'
+        : backendConnected === null
+          ? 'Checking Backend…'
+          : 'Demo Mode (Offline)';
 
   return (
     <header className="border-b border-[#202420]/15 bg-[#F5F3ED]">
@@ -31,44 +41,41 @@ export function Header() {
           </span>
         </div>
 
-        {/* Educational Status & Actions */}
+        {/* Status & Actions */}
         <div className="flex flex-wrap items-center gap-4 sm:gap-6">
-          {/* Qualitative Impact Summary */}
-          <div className="flex items-center gap-2 text-xs">
-            <span
-              className="inline-block h-2 w-2"
-              style={{ backgroundColor: overallMeta.hex }}
-              aria-hidden="true"
-            />
-            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]">
-              Overall Profile:
-            </span>
-            <span className="font-medium text-[#202420]">{overallMeta.shortLabel}</span>
-          </div>
+          {analysis && overallMeta && (
+            <div className="flex items-center gap-2 text-xs">
+              <span
+                className="inline-block h-2 w-2"
+                style={{ backgroundColor: overallMeta.hex }}
+                aria-hidden="true"
+              />
+              <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]">
+                Lifestyle Score
+              </span>
+              <span className="tabular-nums font-semibold text-[#202420]">
+                {analysis.overall_score}
+                <span className="font-normal text-[#7E827D]">/100</span>
+              </span>
+            </div>
+          )}
 
           <span className="hidden h-4 w-px bg-[#202420]/15 md:inline-block" aria-hidden="true" />
 
-          {/* Simulation Source Indicator */}
+          {/* Backend Connection / Source Indicator */}
           <button
             type="button"
+            disabled={isAnalyzing}
             onClick={probeBackend}
-            className="hidden items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59] transition-colors hover:text-[#202420] md:inline-flex"
-            title="Check FastAPI backend connection"
+            className="hidden items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59] transition-colors hover:text-[#202420] disabled:opacity-50 md:inline-flex"
+            title="Check FastAPI backend connection and refresh"
           >
             <span
               className={`inline-block h-1.5 w-1.5 ${
-                backendConnected && analysisSource === 'fastapi-ai'
-                  ? 'bg-[#48634D]'
-                  : 'bg-[#7E827D]'
+                dataMode === 'backend' && backendConnected ? 'bg-[#48634D]' : 'bg-[#B3832D]'
               }`}
             />
-            <span>
-              {isAnalyzing
-                ? 'Analyzing…'
-                : analysisSource === 'fastapi-ai'
-                  ? 'FastAPI Backend'
-                  : 'Educational Simulation'}
-            </span>
+            <span>{sourceLabel}</span>
             <RefreshCw className={`h-2.5 w-2.5 ${isAnalyzing ? 'animate-spin' : ''}`} />
           </button>
 

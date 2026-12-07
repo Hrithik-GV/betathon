@@ -8,8 +8,22 @@ export function HabitSlider({
   onNumericInput,
   onNumericBlur,
 }) {
-  const { key, index, label, unit, min, max, step, optimalRange, caption } = control;
+  const {
+    key,
+    index,
+    label,
+    unit,
+    min,
+    max,
+    sliderMin,
+    sliderMax,
+    step,
+    optimalRange,
+    caption,
+  } = control;
 
+  const trackMin = sliderMin ?? min;
+  const trackMax = sliderMax ?? max;
   const sliderId = `habit-${key}`;
   const numberId = `habit-${key}-num`;
   const descId = `habit-${key}-desc`;
@@ -29,8 +43,15 @@ export function HabitSlider({
     numericForState >= optimalRange[0] &&
     numericForState <= optimalRange[1];
 
-  const optStartPct = ((optimalRange[0] - min) / (max - min)) * 100;
-  const optWidthPct = ((optimalRange[1] - optimalRange[0]) / (max - min)) * 100;
+  const clampedSliderVal = Math.max(trackMin, Math.min(trackMax, value));
+  const optStartPct = Math.max(
+    0,
+    ((optimalRange[0] - trackMin) / (trackMax - trackMin)) * 100
+  );
+  const optWidthPct = Math.min(
+    100 - optStartPct,
+    ((optimalRange[1] - optimalRange[0]) / (trackMax - trackMin)) * 100
+  );
 
   return (
     <div className="border-b border-[#202420]/10 py-3.5 last:border-b-0">
@@ -43,7 +64,6 @@ export function HabitSlider({
           <span>{label}</span>
         </label>
 
-        {/* Editable numeric readout + unit */}
         <div className="flex items-baseline gap-1">
           <label htmlFor={numberId} className="sr-only">
             {label} numeric value in {unit}
@@ -60,7 +80,7 @@ export function HabitSlider({
             aria-describedby={error ? `${descId} ${errorId}` : descId}
             onChange={(e) => onNumericInput(key, e.target.value)}
             onBlur={() => onNumericBlur(key)}
-            className={`bv-number-input w-13 border-b bg-transparent px-1 py-0.5 text-right tabular-nums text-sm font-semibold transition-colors focus:outline-none disabled:opacity-50 ${
+            className={`bv-number-input w-14 border-b bg-transparent px-1 py-0.5 text-right tabular-nums text-sm font-semibold transition-colors focus:outline-none disabled:opacity-50 ${
               error
                 ? 'border-[#B84F38] text-[#B84F38]'
                 : isOptimal
@@ -72,7 +92,6 @@ export function HabitSlider({
         </div>
       </div>
 
-      {/* Track with optimal band guide */}
       <div className="relative mt-2">
         <div
           className="pointer-events-none absolute top-1/2 h-[3px] -translate-y-1/2 bg-[#48634D]/25"
@@ -82,10 +101,10 @@ export function HabitSlider({
         <input
           id={sliderId}
           type="range"
-          min={min}
-          max={max}
+          min={trackMin}
+          max={trackMax}
           step={step}
-          value={value}
+          value={clampedSliderVal}
           disabled={disabled}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? `${descId} ${errorId}` : descId}

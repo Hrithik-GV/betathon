@@ -2,10 +2,11 @@ import { AlertCircle, Loader2, RotateCcw } from 'lucide-react';
 import { useLifestyle } from '../../hooks/useLifestyle';
 import {
   ALCOHOL_OPTIONS,
-  DIET_QUALITY_OPTIONS,
   HABIT_PRESETS,
+  JUNK_FOOD_OPTIONS,
   SLIDER_CONTROLS,
   SMOKING_OPTIONS,
+  STRESS_LEVEL_OPTIONS,
 } from '../../utilities/habitPresets';
 import { HabitSlider } from './HabitSlider';
 import { SegmentedField } from './SegmentedField';
@@ -17,6 +18,8 @@ export function LifestyleControlsPanel() {
     draftNumbers,
     validation,
     activePresetId,
+    dataMode,
+    backendConnected,
     isAnalyzing,
     analysisError,
     hasPendingChanges,
@@ -26,6 +29,8 @@ export function LifestyleControlsPanel() {
     applyPreset,
     resetLifestyle,
     analyzeLifestyle,
+    retryBackendAnalysis,
+    switchToDemoMode,
     clearAnalysisError,
   } = useLifestyle();
 
@@ -101,129 +106,140 @@ export function LifestyleControlsPanel() {
         </div>
       </div>
 
-      {/* 8 Ordered Scientific Inputs */}
+      {/* 8 Schema-Aligned Scientific Inputs */}
       <form onSubmit={handleSubmit} noValidate className="flex flex-col">
         <div className="px-4 py-1">
-          {/* 01 Sleep */}
           <HabitSlider
-            control={sliderByKey.sleepHours}
-            value={habits.sleepHours}
-            draftValue={draftNumbers.sleepHours}
-            error={validation.fieldErrors.sleepHours}
+            control={sliderByKey.sleep_hours}
+            value={habits.sleep_hours}
+            draftValue={draftNumbers.sleep_hours}
+            error={validation.fieldErrors.sleep_hours}
             disabled={isAnalyzing}
             onSliderChange={updateHabit}
             onNumericInput={updateNumericDraft}
             onNumericBlur={commitNumericDraft}
           />
 
-          {/* 02 Water Intake */}
           <HabitSlider
-            control={sliderByKey.waterIntakeLiters}
-            value={habits.waterIntakeLiters}
-            draftValue={draftNumbers.waterIntakeLiters}
-            error={validation.fieldErrors.waterIntakeLiters}
+            control={sliderByKey.water_intake_liters}
+            value={habits.water_intake_liters}
+            draftValue={draftNumbers.water_intake_liters}
+            error={validation.fieldErrors.water_intake_liters}
             disabled={isAnalyzing}
             onSliderChange={updateHabit}
             onNumericInput={updateNumericDraft}
             onNumericBlur={commitNumericDraft}
           />
 
-          {/* 03 Physical Activity */}
           <HabitSlider
-            control={sliderByKey.activityMinutes}
-            value={habits.activityMinutes}
-            draftValue={draftNumbers.activityMinutes}
-            error={validation.fieldErrors.activityMinutes}
+            control={sliderByKey.exercise_minutes}
+            value={habits.exercise_minutes}
+            draftValue={draftNumbers.exercise_minutes}
+            error={validation.fieldErrors.exercise_minutes}
             disabled={isAnalyzing}
             onSliderChange={updateHabit}
             onNumericInput={updateNumericDraft}
             onNumericBlur={commitNumericDraft}
           />
 
-          {/* 04 Diet Quality */}
           <SegmentedField
-            id="habit-diet"
+            id="habit-junk-food"
             index="04"
-            label="Diet Quality"
-            options={DIET_QUALITY_OPTIONS}
-            value={habits.dietQuality}
-            error={validation.fieldErrors.dietQuality}
+            label="Junk Food Frequency"
+            options={JUNK_FOOD_OPTIONS}
+            value={habits.junk_food_frequency}
+            error={validation.fieldErrors.junk_food_frequency}
             disabled={isAnalyzing}
-            onChange={(val) => updateHabit('dietQuality', val)}
+            onChange={(val) => updateHabit('junk_food_frequency', val)}
           />
 
-          {/* 05 Stress Level */}
+          <SegmentedField
+            id="habit-stress"
+            index="05"
+            label="Stress Level"
+            options={STRESS_LEVEL_OPTIONS}
+            value={habits.stress_level}
+            error={validation.fieldErrors.stress_level}
+            disabled={isAnalyzing}
+            onChange={(val) => updateHabit('stress_level', val)}
+          />
+
           <HabitSlider
-            control={sliderByKey.stressLevel}
-            value={habits.stressLevel}
-            draftValue={draftNumbers.stressLevel}
-            error={validation.fieldErrors.stressLevel}
+            control={sliderByKey.screen_time_hours}
+            value={habits.screen_time_hours}
+            draftValue={draftNumbers.screen_time_hours}
+            error={validation.fieldErrors.screen_time_hours}
             disabled={isAnalyzing}
             onSliderChange={updateHabit}
             onNumericInput={updateNumericDraft}
             onNumericBlur={commitNumericDraft}
           />
 
-          {/* 06 Screen Time */}
-          <HabitSlider
-            control={sliderByKey.screenTimeHours}
-            value={habits.screenTimeHours}
-            draftValue={draftNumbers.screenTimeHours}
-            error={validation.fieldErrors.screenTimeHours}
-            disabled={isAnalyzing}
-            onSliderChange={updateHabit}
-            onNumericInput={updateNumericDraft}
-            onNumericBlur={commitNumericDraft}
-          />
-
-          {/* 07 Smoking Habits */}
           <SegmentedField
             id="habit-smoking"
             index="07"
             label="Smoking Habits"
             options={SMOKING_OPTIONS}
-            value={habits.smokingHabit}
-            error={validation.fieldErrors.smokingHabit}
+            value={habits.smoking}
+            error={validation.fieldErrors.smoking}
             disabled={isAnalyzing}
-            onChange={(val) => updateHabit('smokingHabit', val)}
+            onChange={(val) => updateHabit('smoking', val)}
           />
 
-          {/* 08 Alcohol Consumption */}
           <SelectField
             id="habit-alcohol"
             index="08"
             label="Alcohol Consumption"
             options={ALCOHOL_OPTIONS}
-            value={habits.alcoholConsumption}
-            error={validation.fieldErrors.alcoholConsumption}
+            value={habits.alcohol_consumption}
+            error={validation.fieldErrors.alcohol_consumption}
             disabled={isAnalyzing}
-            onChange={(val) => updateHabit('alcoholConsumption', val)}
+            onChange={(val) => updateHabit('alcohol_consumption', val)}
           />
         </div>
 
-        {/* Validation / Analysis Error Banner */}
+        {/* Validation / API Error Banner with Retry & Demo Fallback */}
         {(validation.formErrors.length > 0 || analysisError) && (
           <div
             role="alert"
             className="mx-4 mb-3 border border-[#B84F38]/50 bg-[#B84F38]/8 px-3 py-2.5 text-[11px] text-[#B84F38]"
           >
             <div className="flex items-start gap-2">
-              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <div className="flex-1 space-y-1">
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <div className="flex-1 space-y-1.5">
                 {validation.formErrors.map((msg) => (
                   <p key={msg}>{msg}</p>
                 ))}
                 {analysisError && <p>{analysisError}</p>}
+
+                {analysisError && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      disabled={isAnalyzing}
+                      onClick={retryBackendAnalysis}
+                      className="border border-[#B84F38] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#B84F38] hover:bg-[#B84F38] hover:text-[#F5F3ED]"
+                    >
+                      Retry Backend
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isAnalyzing}
+                      onClick={switchToDemoMode}
+                      className="border border-[#202420]/30 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#202420] hover:bg-[#E7E5DF]"
+                    >
+                      Use Demo Mode
+                    </button>
+                    <button
+                      type="button"
+                      onClick={clearAnalysisError}
+                      className="text-[10px] underline"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                )}
               </div>
-              {analysisError && (
-                <button
-                  type="button"
-                  onClick={clearAnalysisError}
-                  className="font-mono text-[10px] uppercase underline"
-                >
-                  Dismiss
-                </button>
-              )}
             </div>
           </div>
         )}
@@ -234,7 +250,7 @@ export function LifestyleControlsPanel() {
             <button
               type="submit"
               disabled={!validation.isValid || isAnalyzing}
-              className="inline-flex flex-1 items-center justify-center gap-2 border border-[#202420] bg-[#202420] px-3.5 py-2 text-xs font-medium text-[#F5F3ED] transition-colors hover:bg-[#48634D] hover:border-[#48634D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#202420] disabled:cursor-not-allowed disabled:border-[#202420]/25 disabled:bg-[#202420]/30 disabled:text-[#F5F3ED]/80"
+              className="inline-flex flex-1 items-center justify-center gap-2 border border-[#202420] bg-[#202420] px-3.5 py-2 text-xs font-medium text-[#F5F3ED] transition-colors hover:border-[#48634D] hover:bg-[#48634D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#202420] disabled:cursor-not-allowed disabled:border-[#202420]/25 disabled:bg-[#202420]/30 disabled:text-[#F5F3ED]/80"
             >
               {isAnalyzing && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
               <span>{isAnalyzing ? 'Analyzing Lifestyle…' : 'Analyze Lifestyle'}</span>
@@ -252,9 +268,13 @@ export function LifestyleControlsPanel() {
             </button>
           </div>
           <p className="mt-2 text-[10px] leading-snug text-[#595E59]">
-            {hasPendingChanges
-              ? 'Parameters changed. Run Analyze Lifestyle to update specimen insights.'
-              : 'All 8 parameters validated. Demonstration simulation active.'}
+            {isAnalyzing
+              ? 'Submitting validated inputs to FastAPI endpoint…'
+              : hasPendingChanges
+                ? 'Parameters modified. Submit Analyze Lifestyle to update results.'
+                : dataMode === 'backend' && backendConnected
+                  ? 'Connected to FastAPI backend (/api/lifestyle/analyze).'
+                  : 'Demo Mode active (backend offline). Click Analyze to retry backend or update demo.'}
           </p>
         </div>
       </form>
