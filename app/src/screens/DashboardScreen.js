@@ -1,33 +1,223 @@
+import { ArrowRight } from 'lucide-react-native';
 import { useRef, useState } from 'react';
-import { LifestyleControlsPanel } from '../components/controls/LifestyleControlsPanel';
-import { OrganInsightsPanel } from '../components/insights/OrganInsightsPanel';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ScreenLayout } from '../components/layout/ScreenLayout';
-import { RecommendationsSection } from '../components/recommendations/RecommendationsSection';
 import { HumanViewport } from '../components/viewport/HumanViewport';
+import { useLifestyle } from '../hooks/useLifestyle';
+import { COLORS, FONTS, SPACING } from '../theme/tokens';
+import { getImpactMeta } from '../utils/formatters';
 
 /**
- * Full mobile adaptation of frontend/src/pages/DashboardPage.jsx
- * preserving the mobile stacking order:
- * 3D Specimen -> Habit Parameters -> Organ Insights -> Recommendations -> Footer.
+ * Primary 3D Twin / Atlas screen.
+ * Keeps the focus on the interactive 3D anatomical twin and provides
+ * direct navigation to Habits, System Insights, and Recommendations.
  */
-export function DashboardScreen() {
+export function DashboardScreen({ navigation }) {
   const scrollRef = useRef(null);
   const [scrollEnabled, setScrollEnabled] = useState(true);
+  const { analysis, selectedOrgan, analysisError } = useLifestyle();
 
-  const handleFocusOrgan = () => {
-    scrollRef.current?.scrollTo({ y: 0, animated: true });
-  };
+  const selectedMeta = selectedOrgan ? getImpactMeta(selectedOrgan.status) : null;
 
   return (
-    <ScreenLayout
-      scrollRef={scrollRef}
-      scrollEnabled={scrollEnabled}
-      withKeyboardAvoiding
-    >
+    <ScreenLayout scrollRef={scrollRef} scrollEnabled={scrollEnabled}>
       <HumanViewport onInteractionChange={(active) => setScrollEnabled(!active)} />
-      <LifestyleControlsPanel />
-      <OrganInsightsPanel onFocusOrgan={handleFocusOrgan} />
-      <RecommendationsSection />
+
+      {/* Focused Context Card & Page Navigation */}
+      <View style={styles.summaryCard}>
+        <View style={styles.summaryHeader}>
+          <Text style={styles.eyebrow}>
+            {selectedOrgan ? 'SELECTED ORGAN BRIEF' : 'ATLAS SUMMARY & NAVIGATION'}
+          </Text>
+          {selectedOrgan && selectedMeta ? (
+            <Text style={[styles.badgeText, { color: selectedMeta.hex }]}>
+              IMPACT {selectedOrgan.impact_score}/100
+            </Text>
+          ) : analysis ? (
+            <Text style={styles.badgeText}>SCORE {analysis.overall_score}/100</Text>
+          ) : null}
+        </View>
+
+        <Text style={styles.cardTitle}>
+          {selectedOrgan ? selectedOrgan.fullName : 'Explore Lifestyle & Organ Systems'}
+        </Text>
+
+        <Text style={styles.cardBody} numberOfLines={3}>
+          {selectedOrgan
+            ? selectedOrgan.explanation
+            : analysis
+              ? analysis.summary
+              : analysisError || 'Connecting to BODYVERSE analysis service…'}
+        </Text>
+
+        <View style={styles.navList}>
+          {selectedOrgan ? (
+            <Pressable
+              onPress={() => navigation.navigate('Insights')}
+              style={({ pressed }) => [
+                styles.primaryNavBtn,
+                pressed && styles.primaryNavBtnPressed,
+              ]}
+            >
+              <Text style={styles.primaryNavText}>Inspect Full Organ Monograph</Text>
+              <ArrowRight size={15} color={COLORS.ivory} />
+            </Pressable>
+          ) : null}
+
+          <Pressable
+            onPress={() => navigation.navigate('Habits')}
+            style={({ pressed }) => [styles.navRow, pressed && styles.navRowPressed]}
+          >
+            <View style={styles.navRowLeft}>
+              <Text style={styles.navIndex}>01</Text>
+              <View>
+                <Text style={styles.navLabel}>Habit Parameters</Text>
+                <Text style={styles.navSub}>Adjust 8 daily inputs & presets</Text>
+              </View>
+            </View>
+            <ArrowRight size={15} color={COLORS.inkMuted} />
+          </Pressable>
+
+          <Pressable
+            onPress={() => navigation.navigate('Insights')}
+            style={({ pressed }) => [
+              styles.navRow,
+              styles.navDivider,
+              pressed && styles.navRowPressed,
+            ]}
+          >
+            <View style={styles.navRowLeft}>
+              <Text style={styles.navIndex}>02</Text>
+              <View>
+                <Text style={styles.navLabel}>System Insights</Text>
+                <Text style={styles.navSub}>Organ monographs & voice narration</Text>
+              </View>
+            </View>
+            <ArrowRight size={15} color={COLORS.inkMuted} />
+          </Pressable>
+
+          <Pressable
+            onPress={() => navigation.navigate('Recommendations')}
+            style={({ pressed }) => [
+              styles.navRow,
+              styles.navDivider,
+              pressed && styles.navRowPressed,
+            ]}
+          >
+            <View style={styles.navRowLeft}>
+              <Text style={styles.navIndex}>03</Text>
+              <View>
+                <Text style={styles.navLabel}>Lifestyle Recommendations</Text>
+                <Text style={styles.navSub}>Educational summary & daily guidance</Text>
+              </View>
+            </View>
+            <ArrowRight size={15} color={COLORS.inkMuted} />
+          </Pressable>
+        </View>
+      </View>
     </ScreenLayout>
   );
 }
+
+const styles = StyleSheet.create({
+  summaryCard: {
+    borderWidth: 1,
+    borderColor: COLORS.rule,
+    backgroundColor: COLORS.ivory,
+    padding: SPACING.lg,
+    gap: SPACING.sm,
+  },
+  summaryHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: SPACING.sm,
+  },
+  eyebrow: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 11,
+    letterSpacing: 1.4,
+    color: COLORS.inkMuted,
+  },
+  badgeText: {
+    fontFamily: FONTS.mono,
+    fontSize: 11,
+    letterSpacing: 0.8,
+    color: COLORS.ink,
+  },
+  cardTitle: {
+    fontFamily: FONTS.serifRegular,
+    fontSize: 22,
+    lineHeight: 28,
+    color: COLORS.ink,
+  },
+  cardBody: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: COLORS.inkBody,
+  },
+  navList: {
+    marginTop: SPACING.sm,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.ruleSubtle,
+    paddingTop: SPACING.sm,
+  },
+  primaryNavBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: COLORS.ink,
+    borderWidth: 1,
+    borderColor: COLORS.ink,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 12,
+    marginBottom: SPACING.sm,
+  },
+  primaryNavBtnPressed: {
+    backgroundColor: COLORS.forest,
+    borderColor: COLORS.forest,
+  },
+  primaryNavText: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 13,
+    color: COLORS.ivory,
+  },
+  navRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+    paddingHorizontal: 4,
+    gap: SPACING.md,
+  },
+  navDivider: {
+    borderTopWidth: 1,
+    borderTopColor: COLORS.ruleSubtle,
+  },
+  navRowPressed: {
+    backgroundColor: COLORS.stoneHeader,
+  },
+  navRowLeft: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 12,
+    flex: 1,
+  },
+  navIndex: {
+    fontFamily: FONTS.mono,
+    fontSize: 11.5,
+    color: COLORS.inkFaint,
+  },
+  navLabel: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 14,
+    color: COLORS.ink,
+  },
+  navSub: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 12,
+    color: COLORS.inkMuted,
+    marginTop: 2,
+  },
+});

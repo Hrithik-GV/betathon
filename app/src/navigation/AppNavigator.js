@@ -14,7 +14,7 @@ function TabIcon({ Icon, color, focused }) {
   return (
     <View style={styles.iconWrap}>
       {focused ? <View style={styles.activeRule} /> : null}
-      <Icon size={17} color={color} strokeWidth={focused ? 2 : 1.6} />
+      <Icon size={18} color={color} strokeWidth={focused ? 2 : 1.6} />
     </View>
   );
 }
@@ -47,7 +47,7 @@ export function AppNavigator() {
                 minimumFontScale={0.85}
                 style={[styles.tabLabel, { color }, focused && styles.tabLabelActive]}
               >
-                Dashboard
+                3D Twin
               </Text>
             ),
           }}
@@ -104,10 +104,10 @@ export function AppNavigator() {
               <Text
                 numberOfLines={1}
                 adjustsFontSizeToFit
-                minimumFontScale={0.8}
+                minimumFontScale={0.85}
                 style={[styles.tabLabel, { color }, focused && styles.tabLabelActive]}
               >
-                Recommendations
+                Summary
               </Text>
             ),
           }}
@@ -124,12 +124,12 @@ const styles = StyleSheet.create({
     borderTopColor: COLORS.rule,
     elevation: 0,
     shadowOpacity: 0,
-    height: Platform.OS === 'ios' ? 82 : 62,
-    paddingBottom: Platform.OS === 'ios' ? 22 : 8,
+    height: Platform.OS === 'ios' ? 84 : 66,
+    paddingBottom: Platform.OS === 'ios' ? 22 : 10,
     paddingTop: 0,
   },
   tabItem: {
-    paddingTop: 4,
+    paddingTop: 5,
   },
   iconWrap: {
     alignItems: 'center',
@@ -139,15 +139,15 @@ const styles = StyleSheet.create({
   },
   activeRule: {
     position: 'absolute',
-    top: -4,
-    width: 28,
-    height: 2,
+    top: -5,
+    width: 32,
+    height: 2.5,
     backgroundColor: COLORS.forest,
   },
   tabLabel: {
     fontFamily: FONTS.sansMedium,
-    fontSize: 10,
-    letterSpacing: 0.3,
+    fontSize: 11.5,
+    letterSpacing: 0.2,
     paddingHorizontal: 2,
   },
   tabLabelActive: {

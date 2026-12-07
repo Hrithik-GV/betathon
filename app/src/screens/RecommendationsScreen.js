@@ -1,10 +1,11 @@
+import { ArrowRight } from 'lucide-react-native';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ScreenLayout } from '../components/layout/ScreenLayout';
 import { RecommendationsSection } from '../components/recommendations/RecommendationsSection';
 import { useLifestyle } from '../hooks/useLifestyle';
 import { COLORS, FONTS, SPACING } from '../theme/tokens';
 
-export function RecommendationsScreen() {
+export function RecommendationsScreen({ navigation }) {
   const {
     analysis,
     isAnalyzing,
@@ -44,6 +45,24 @@ export function RecommendationsScreen() {
       ) : (
         <RecommendationsSection />
       )}
+
+      <View style={styles.quickNavBar}>
+        <Pressable
+          onPress={() => navigation.navigate('Habits')}
+          style={({ pressed }) => [styles.navBtn, pressed && styles.navBtnPressed]}
+        >
+          <Text style={styles.navBtnText}>Adjust Habits</Text>
+          <ArrowRight size={14} color={COLORS.ink} />
+        </Pressable>
+
+        <Pressable
+          onPress={() => navigation.navigate('Dashboard')}
+          style={({ pressed }) => [styles.navBtn, pressed && styles.navBtnPressed]}
+        >
+          <Text style={styles.navBtnText}>View 3D Twin</Text>
+          <ArrowRight size={14} color={COLORS.ink} />
+        </Pressable>
+      </View>
     </ScreenLayout>
   );
 }
@@ -60,7 +79,7 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontFamily: FONTS.sansRegular,
-    fontSize: 12,
+    fontSize: 13.5,
     color: COLORS.inkMuted,
   },
   errorCard: {
@@ -72,13 +91,13 @@ const styles = StyleSheet.create({
   },
   errorTitle: {
     fontFamily: FONTS.serifMedium,
-    fontSize: 17,
+    fontSize: 19,
     color: COLORS.ink,
   },
   errorMsg: {
     fontFamily: FONTS.sansRegular,
-    fontSize: 12,
-    lineHeight: 18,
+    fontSize: 13.5,
+    lineHeight: 20,
     color: COLORS.rust,
   },
   errorActions: {
@@ -90,25 +109,49 @@ const styles = StyleSheet.create({
   retryBtn: {
     borderWidth: 1,
     borderColor: COLORS.rust,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
   retryBtnText: {
     fontFamily: FONTS.sansSemiBold,
-    fontSize: 10,
+    fontSize: 11,
     letterSpacing: 0.8,
     color: COLORS.rust,
   },
   demoBtn: {
     borderWidth: 1,
     borderColor: COLORS.ruleStrong,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
   demoBtnText: {
     fontFamily: FONTS.sansSemiBold,
-    fontSize: 10,
+    fontSize: 11,
     letterSpacing: 0.8,
+    color: COLORS.ink,
+  },
+  quickNavBar: {
+    flexDirection: 'row',
+    gap: SPACING.sm,
+  },
+  navBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderColor: COLORS.rule,
+    backgroundColor: COLORS.stoneHeader,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 12,
+  },
+  navBtnPressed: {
+    borderColor: COLORS.ink,
+    backgroundColor: COLORS.stone,
+  },
+  navBtnText: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 13,
     color: COLORS.ink,
   },
 });

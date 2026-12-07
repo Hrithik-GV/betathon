@@ -431,19 +431,20 @@ const styles = StyleSheet.create({
   },
   eyebrow: {
     fontFamily: FONTS.sansSemiBold,
-    fontSize: 10,
-    letterSpacing: 1.5,
+    fontSize: 11,
+    letterSpacing: 1.4,
     color: COLORS.inkMuted,
   },
   panelTitle: {
     fontFamily: FONTS.serifRegular,
-    fontSize: 20,
+    fontSize: 23,
+    lineHeight: 28,
     color: COLORS.ink,
     marginTop: 4,
   },
   systemsCount: {
     fontFamily: FONTS.mono,
-    fontSize: 10,
+    fontSize: 10.5,
     letterSpacing: 0.9,
     color: COLORS.inkFaint,
   },
@@ -459,7 +460,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.ruleMid,
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 6,
   },
   actionBtnPressed: {
     borderColor: COLORS.ink,
@@ -467,7 +468,7 @@ const styles = StyleSheet.create({
   },
   actionBtnText: {
     fontFamily: FONTS.sansMedium,
-    fontSize: 11,
+    fontSize: 12,
     color: COLORS.ink,
   },
   sourceBanner: {
@@ -477,12 +478,12 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: COLORS.ruleDivider,
     paddingHorizontal: SPACING.lg,
-    paddingVertical: 6,
+    paddingVertical: 7,
   },
   sourceBannerText: {
     fontFamily: FONTS.mono,
-    fontSize: 9,
-    letterSpacing: 1.0,
+    fontSize: 10,
+    letterSpacing: 0.9,
     flexShrink: 1,
   },
   narrationBar: {
@@ -495,7 +496,7 @@ const styles = StyleSheet.create({
     borderBottomColor: COLORS.ruleDivider,
     backgroundColor: COLORS.ivory,
     paddingHorizontal: SPACING.lg,
-    paddingVertical: 7,
+    paddingVertical: 8,
   },
   narrationLabelWrap: {
     flexDirection: 'row',
@@ -504,14 +505,14 @@ const styles = StyleSheet.create({
   },
   narrationLabel: {
     fontFamily: FONTS.mono,
-    fontSize: 9,
-    letterSpacing: 0.9,
+    fontSize: 10,
+    letterSpacing: 0.8,
     color: COLORS.inkMuted,
   },
   narrationControls: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
   },
   narrationBtn: {
     flexDirection: 'row',
@@ -520,8 +521,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.ruleMid,
     backgroundColor: COLORS.ivory,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
   },
   narrationBtnActive: {
     borderColor: COLORS.forest,
@@ -533,7 +534,7 @@ const styles = StyleSheet.create({
   },
   narrationBtnText: {
     fontFamily: FONTS.sansMedium,
-    fontSize: 10.5,
+    fontSize: 11.5,
     color: COLORS.ink,
   },
   narrationBtnTextActive: {
@@ -644,7 +645,7 @@ const styles = StyleSheet.create({
   },
   organCode: {
     fontFamily: FONTS.mono,
-    fontSize: 9,
+    fontSize: 10,
     color: COLORS.inkFaint,
   },
   organSquare: {
@@ -653,7 +654,7 @@ const styles = StyleSheet.create({
   },
   organGridName: {
     fontFamily: FONTS.sansMedium,
-    fontSize: 11.5,
+    fontSize: 13,
     color: COLORS.ink,
     marginTop: 3,
   },
@@ -681,28 +682,28 @@ const styles = StyleSheet.create({
   },
   subEyebrow: {
     fontFamily: FONTS.sansSemiBold,
-    fontSize: 10,
+    fontSize: 10.5,
     letterSpacing: 1.3,
     textTransform: 'uppercase',
     color: COLORS.inkMuted,
   },
   scoreInline: {
     fontFamily: FONTS.sansSemiBold,
-    fontSize: 12,
+    fontSize: 13,
     color: COLORS.ink,
     fontVariant: ['tabular-nums'],
   },
   monographHeading: {
     fontFamily: FONTS.serifRegular,
-    fontSize: 22,
-    lineHeight: 27,
+    fontSize: 25,
+    lineHeight: 30,
     color: COLORS.ink,
     marginTop: 4,
   },
   bodyCopy: {
     fontFamily: FONTS.sansRegular,
-    fontSize: 12,
-    lineHeight: 19,
+    fontSize: 13.5,
+    lineHeight: 21,
     color: COLORS.inkBody,
     marginTop: 8,
   },
@@ -718,7 +719,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: SPACING.md,
-    paddingVertical: 10,
+    paddingVertical: 11,
   },
   rowDivider: {
     borderTopWidth: 1,
@@ -735,7 +736,7 @@ const styles = StyleSheet.create({
   },
   rowCode: {
     fontFamily: FONTS.mono,
-    fontSize: 10,
+    fontSize: 11,
     color: COLORS.inkFaint,
   },
   organRowTextWrap: {
@@ -743,12 +744,12 @@ const styles = StyleSheet.create({
   },
   rowOrganName: {
     fontFamily: FONTS.sansSemiBold,
-    fontSize: 12,
+    fontSize: 13.5,
     color: COLORS.ink,
   },
   rowOrganSystem: {
     fontFamily: FONTS.sansRegular,
-    fontSize: 11,
+    fontSize: 12,
     color: COLORS.inkMuted,
   },
   organRowRight: {
@@ -758,7 +759,7 @@ const styles = StyleSheet.create({
   },
   rowStatusLabel: {
     fontFamily: FONTS.sansMedium,
-    fontSize: 11,
+    fontSize: 12,
     color: COLORS.ink,
   },
   impactMetaRow: {
@@ -783,12 +784,12 @@ const styles = StyleSheet.create({
   },
   impactLabel: {
     fontFamily: FONTS.sansSemiBold,
-    fontSize: 12,
+    fontSize: 13,
     flexShrink: 1,
   },
   impactScore: {
     fontFamily: FONTS.mono,
-    fontSize: 10,
+    fontSize: 11,
     letterSpacing: 0.8,
     color: COLORS.inkMuted,
   },
@@ -804,10 +805,10 @@ const styles = StyleSheet.create({
   },
   explanationText: {
     fontFamily: FONTS.sansRegular,
-    fontSize: 12,
-    lineHeight: 19,
+    fontSize: 13.5,
+    lineHeight: 21,
     color: COLORS.ink,
-    marginTop: 4,
+    marginTop: 5,
   },
   factorsBlock: {
     paddingHorizontal: SPACING.lg,
@@ -815,15 +816,15 @@ const styles = StyleSheet.create({
   },
   emptyFactors: {
     fontFamily: FONTS.sansRegular,
-    fontSize: 12,
-    lineHeight: 18,
+    fontSize: 13,
+    lineHeight: 20,
     color: COLORS.inkMuted,
   },
   factorRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
     gap: 10,
-    paddingVertical: 8,
+    paddingVertical: 9,
   },
   factorDivider: {
     borderTopWidth: 1,
@@ -831,12 +832,12 @@ const styles = StyleSheet.create({
   },
   factorIndex: {
     fontFamily: FONTS.mono,
-    fontSize: 10,
+    fontSize: 11,
     color: COLORS.inkFaint,
   },
   factorText: {
     fontFamily: FONTS.sansMedium,
-    fontSize: 12,
+    fontSize: 13.5,
     color: COLORS.ink,
     flex: 1,
   },

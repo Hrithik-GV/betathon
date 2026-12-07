@@ -28,13 +28,13 @@ const styles = StyleSheet.create({
   },
   disclaimerLine: {
     fontFamily: FONTS.sansRegular,
-    fontSize: 11,
-    lineHeight: 16,
+    fontSize: 12,
+    lineHeight: 18,
     color: COLORS.inkMuted,
   },
   brand: {
     fontFamily: FONTS.serifRegular,
-    fontSize: 14,
+    fontSize: 15,
     color: COLORS.ink,
   },
   sep: {
@@ -42,8 +42,8 @@ const styles = StyleSheet.create({
   },
   meta: {
     fontFamily: FONTS.mono,
-    fontSize: 9.5,
-    letterSpacing: 0.7,
+    fontSize: 10,
+    letterSpacing: 0.6,
     color: COLORS.inkFaint,
   },
 });

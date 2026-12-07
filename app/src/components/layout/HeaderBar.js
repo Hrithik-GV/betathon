@@ -122,17 +122,17 @@ const styles = StyleSheet.create({
   },
   wordmark: {
     fontFamily: FONTS.serifMedium,
-    fontSize: 22,
+    fontSize: 23,
     letterSpacing: -0.5,
     color: COLORS.ink,
-    lineHeight: 24,
+    lineHeight: 26,
   },
   subtitle: {
     fontFamily: FONTS.sansSemiBold,
-    fontSize: 8.5,
-    letterSpacing: 1.4,
+    fontSize: 9.5,
+    letterSpacing: 1.3,
     color: COLORS.inkMuted,
-    marginTop: 1,
+    marginTop: 2,
   },
   resetBtn: {
     flexDirection: 'row',
@@ -150,7 +150,7 @@ const styles = StyleSheet.create({
   },
   resetText: {
     fontFamily: FONTS.sansMedium,
-    fontSize: 11,
+    fontSize: 12,
     color: COLORS.ink,
   },
   disabled: {
@@ -180,13 +180,13 @@ const styles = StyleSheet.create({
   },
   metaLabel: {
     fontFamily: FONTS.sansSemiBold,
-    fontSize: 9.5,
-    letterSpacing: 1.2,
+    fontSize: 10.5,
+    letterSpacing: 1.1,
     color: COLORS.inkMuted,
   },
   scoreValue: {
     fontFamily: FONTS.sansSemiBold,
-    fontSize: 12.5,
+    fontSize: 13.5,
     color: COLORS.ink,
     fontVariant: ['tabular-nums'],
   },
@@ -205,8 +205,8 @@ const styles = StyleSheet.create({
   },
   sourceText: {
     fontFamily: FONTS.sansSemiBold,
-    fontSize: 9.5,
-    letterSpacing: 0.8,
+    fontSize: 10.5,
+    letterSpacing: 0.7,
     color: COLORS.inkMuted,
     textTransform: 'uppercase',
   },

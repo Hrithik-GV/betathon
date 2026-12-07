@@ -575,7 +575,7 @@ const styles = StyleSheet.create({
   },
   figLabel: {
     fontFamily: FONTS.sansSemiBold,
-    fontSize: 9.5,
+    fontSize: 10.5,
     letterSpacing: 1.3,
     color: COLORS.inkMuted,
   },
@@ -587,12 +587,13 @@ const styles = StyleSheet.create({
   },
   exhibitTitle: {
     fontFamily: FONTS.serifRegular,
-    fontSize: 18,
+    fontSize: 21,
+    lineHeight: 26,
     color: COLORS.ink,
   },
   exhibitStatus: {
     fontFamily: FONTS.sansMedium,
-    fontSize: 11.5,
+    fontSize: 12.5,
   },
   controlsWrap: {
     gap: 6,
@@ -630,14 +631,14 @@ const styles = StyleSheet.create({
   },
   groupBtnText: {
     fontFamily: FONTS.sansMedium,
-    fontSize: 11,
+    fontSize: 12,
     color: COLORS.ink,
   },
   groupBtnTextActive: {
     color: COLORS.ivory,
   },
   canvasWrap: {
-    height: 410,
+    height: 420,
     position: 'relative',
     backgroundColor: COLORS.stone,
     overflow: 'hidden',
@@ -657,25 +658,25 @@ const styles = StyleSheet.create({
   },
   gestureHint: {
     fontFamily: FONTS.mono,
-    fontSize: 8.5,
+    fontSize: 9.5,
     letterSpacing: 0.7,
     color: COLORS.inkMuted,
     backgroundColor: COLORS.ivoryOverlay,
     borderWidth: 1,
     borderColor: COLORS.rule,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
   },
   pausedBadge: {
     fontFamily: FONTS.mono,
-    fontSize: 8.5,
+    fontSize: 9.5,
     letterSpacing: 0.7,
     color: COLORS.goldText,
     backgroundColor: COLORS.ivoryOverlay,
     borderWidth: 1,
     borderColor: COLORS.rule,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
   },
   floatingTooltip: {
     position: 'absolute',
@@ -795,7 +796,7 @@ const styles = StyleSheet.create({
   },
   legendKeyLabel: {
     fontFamily: FONTS.mono,
-    fontSize: 9.5,
+    fontSize: 10.5,
     letterSpacing: 0.8,
     color: COLORS.inkMuted,
   },
@@ -817,12 +818,12 @@ const styles = StyleSheet.create({
   },
   legendText: {
     fontFamily: FONTS.sansRegular,
-    fontSize: 11,
+    fontSize: 12,
     color: COLORS.ink,
   },
   reliefNote: {
     fontFamily: FONTS.sansRegular,
-    fontSize: 10,
+    fontSize: 11,
     color: COLORS.inkMuted,
   },
   organStrip: {
@@ -836,14 +837,14 @@ const styles = StyleSheet.create({
   organPills: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 5,
+    gap: 6,
   },
   overviewChip: {
     borderWidth: 1,
     borderColor: COLORS.rule,
     backgroundColor: COLORS.ivory,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
   },
   overviewChipActive: {
     borderColor: COLORS.ink,
@@ -851,7 +852,7 @@ const styles = StyleSheet.create({
   },
   overviewChipText: {
     fontFamily: FONTS.sansMedium,
-    fontSize: 10,
+    fontSize: 11,
     letterSpacing: 0.8,
     color: COLORS.inkMuted,
   },
@@ -861,12 +862,12 @@ const styles = StyleSheet.create({
   organChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
     borderWidth: 1,
     borderColor: COLORS.rule,
     backgroundColor: COLORS.ivory,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
   },
   organChipActive: {
     borderColor: COLORS.ink,
@@ -878,7 +879,7 @@ const styles = StyleSheet.create({
   },
   organChipText: {
     fontFamily: FONTS.sansMedium,
-    fontSize: 11,
+    fontSize: 12,
     color: COLORS.inkMuted,
   },
   organChipTextActive: {
@@ -892,7 +893,7 @@ const styles = StyleSheet.create({
   },
   specimenFooterText: {
     fontFamily: FONTS.mono,
-    fontSize: 9.5,
+    fontSize: 10,
     letterSpacing: 0.7,
     color: COLORS.inkMuted,
   },

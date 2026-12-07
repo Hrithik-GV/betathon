@@ -353,18 +353,19 @@ const styles = StyleSheet.create({
   },
   eyebrow: {
     fontFamily: FONTS.sansSemiBold,
-    fontSize: 10,
-    letterSpacing: 1.5,
+    fontSize: 11,
+    letterSpacing: 1.4,
     color: COLORS.inkMuted,
   },
   syncStatus: {
     fontFamily: FONTS.mono,
-    fontSize: 10,
+    fontSize: 10.5,
     letterSpacing: 0.9,
   },
   panelTitle: {
     fontFamily: FONTS.serifRegular,
-    fontSize: 20,
+    fontSize: 23,
+    lineHeight: 28,
     color: COLORS.ink,
     marginTop: 4,
   },
@@ -377,8 +378,8 @@ const styles = StyleSheet.create({
   },
   presetsHeading: {
     fontFamily: FONTS.sansSemiBold,
-    fontSize: 10,
-    letterSpacing: 1.4,
+    fontSize: 11,
+    letterSpacing: 1.3,
     color: COLORS.inkMuted,
     marginBottom: SPACING.sm,
   },
@@ -391,7 +392,7 @@ const styles = StyleSheet.create({
     width: '48.8%',
     borderWidth: 1,
     paddingHorizontal: 10,
-    paddingVertical: 8,
+    paddingVertical: 9,
   },
   presetBtnActive: {
     borderColor: COLORS.ink,
@@ -406,12 +407,12 @@ const styles = StyleSheet.create({
   },
   presetCode: {
     fontFamily: FONTS.mono,
-    fontSize: 9,
+    fontSize: 10,
     letterSpacing: 0.8,
   },
   presetLabel: {
     fontFamily: FONTS.sansMedium,
-    fontSize: 11.5,
+    fontSize: 13,
     marginTop: 2,
   },
   inputsContainer: {
@@ -514,7 +515,7 @@ const styles = StyleSheet.create({
   },
   submitBtnText: {
     fontFamily: FONTS.sansMedium,
-    fontSize: 12,
+    fontSize: 13.5,
     color: COLORS.ivory,
   },
   resetBtn: {
@@ -526,7 +527,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.ruleStrong,
     backgroundColor: COLORS.ivory,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 11,
   },
   resetBtnPressed: {
     borderColor: COLORS.ink,
@@ -534,13 +535,13 @@ const styles = StyleSheet.create({
   },
   resetBtnText: {
     fontFamily: FONTS.sansMedium,
-    fontSize: 12,
+    fontSize: 13.5,
     color: COLORS.ink,
   },
   helperCaption: {
     fontFamily: FONTS.sansRegular,
-    fontSize: 10.5,
-    lineHeight: 14,
+    fontSize: 11.5,
+    lineHeight: 16,
     color: COLORS.inkMuted,
     marginTop: 8,
   },
@@ -552,7 +553,7 @@ const styles = StyleSheet.create({
     borderBottomColor: COLORS.ruleSubtle,
     backgroundColor: COLORS.stoneHeader,
     paddingHorizontal: 10,
-    paddingVertical: 9,
+    paddingVertical: 10,
     gap: 5,
   },
   stepTopRow: {
@@ -568,7 +569,7 @@ const styles = StyleSheet.create({
   },
   stepTitle: {
     fontFamily: FONTS.mono,
-    fontSize: 9,
+    fontSize: 10,
     letterSpacing: 0.8,
     color: COLORS.inkMuted,
   },
@@ -576,12 +577,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.ruleMid,
     backgroundColor: COLORS.ivory,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
   },
   stepActionText: {
     fontFamily: FONTS.sansMedium,
-    fontSize: 10.5,
+    fontSize: 11.5,
     color: COLORS.ink,
   },
   stepLinkBtn: {
@@ -590,7 +591,7 @@ const styles = StyleSheet.create({
   },
   stepLinkText: {
     fontFamily: FONTS.sansMedium,
-    fontSize: 10.5,
+    fontSize: 11.5,
     color: COLORS.rust,
     textDecorationLine: 'underline',
   },
@@ -603,7 +604,7 @@ const styles = StyleSheet.create({
   },
   stepMetric: {
     fontFamily: FONTS.sansSemiBold,
-    fontSize: 11,
+    fontSize: 12.5,
     color: COLORS.forest,
     fontVariant: ['tabular-nums'],
   },
@@ -611,18 +612,18 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.forest,
     backgroundColor: COLORS.forest,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
   },
   stepApplyText: {
     fontFamily: FONTS.sansMedium,
-    fontSize: 10,
+    fontSize: 11.5,
     color: COLORS.ivory,
   },
   stepNote: {
     fontFamily: FONTS.sansRegular,
-    fontSize: 10,
-    lineHeight: 14,
+    fontSize: 11.5,
+    lineHeight: 16,
     color: COLORS.inkMuted,
   },
 });

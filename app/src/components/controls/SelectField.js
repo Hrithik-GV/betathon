@@ -127,17 +127,17 @@ const styles = StyleSheet.create({
   },
   indexText: {
     fontFamily: FONTS.mono,
-    fontSize: 10,
+    fontSize: 11,
     color: COLORS.inkFaint,
   },
   labelText: {
     fontFamily: FONTS.sansMedium,
-    fontSize: 12,
+    fontSize: 13.5,
     color: COLORS.ink,
   },
   statusLabel: {
     fontFamily: FONTS.sansSemiBold,
-    fontSize: 12,
+    fontSize: 13,
   },
   selectTrigger: {
     marginTop: 8,
@@ -148,7 +148,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.ruleMid,
     backgroundColor: COLORS.ivory,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 11,
   },
   selectTriggerPressed: {
     borderColor: COLORS.ruleHover,
@@ -156,19 +156,19 @@ const styles = StyleSheet.create({
   },
   selectValue: {
     fontFamily: FONTS.sansMedium,
-    fontSize: 12,
+    fontSize: 13.5,
     color: COLORS.ink,
   },
   note: {
     fontFamily: FONTS.sansRegular,
-    fontSize: 11,
-    lineHeight: 15,
+    fontSize: 12.5,
+    lineHeight: 17,
     color: COLORS.inkMuted,
     marginTop: 6,
   },
   errorText: {
     fontFamily: FONTS.sansMedium,
-    fontSize: 11,
+    fontSize: 12,
     color: COLORS.rust,
     marginTop: 4,
   },

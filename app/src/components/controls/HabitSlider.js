@@ -144,12 +144,12 @@ const styles = StyleSheet.create({
   },
   indexText: {
     fontFamily: FONTS.mono,
-    fontSize: 10,
+    fontSize: 11,
     color: COLORS.inkFaint,
   },
   labelText: {
     fontFamily: FONTS.sansMedium,
-    fontSize: 12,
+    fontSize: 13.5,
     color: COLORS.ink,
   },
   inputWrap: {
@@ -158,13 +158,13 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   numberInput: {
-    width: 56,
+    width: 60,
     borderBottomWidth: 1,
     paddingHorizontal: 4,
-    paddingVertical: 2,
+    paddingVertical: 3,
     textAlign: 'right',
     fontFamily: FONTS.sansSemiBold,
-    fontSize: 14,
+    fontSize: 16,
     fontVariant: ['tabular-nums'],
   },
   inputOptimal: {
@@ -181,7 +181,7 @@ const styles = StyleSheet.create({
   },
   unitText: {
     fontFamily: FONTS.sansRegular,
-    fontSize: 11,
+    fontSize: 12.5,
     color: COLORS.inkMuted,
   },
   sliderWrap: {
@@ -208,14 +208,14 @@ const styles = StyleSheet.create({
   },
   caption: {
     fontFamily: FONTS.sansRegular,
-    fontSize: 11,
-    lineHeight: 15,
+    fontSize: 12.5,
+    lineHeight: 17,
     color: COLORS.inkMuted,
     marginTop: 2,
   },
   errorText: {
     fontFamily: FONTS.sansMedium,
-    fontSize: 11,
+    fontSize: 12,
     color: COLORS.rust,
     marginTop: 4,
   },

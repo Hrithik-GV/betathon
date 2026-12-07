@@ -7,7 +7,7 @@ import { COLORS, FONTS, SPACING } from '../theme/tokens';
 export function HabitsScreen({ navigation }) {
   return (
     <ScreenLayout withKeyboardAvoiding>
-      <LifestyleControlsPanel />
+      <LifestyleControlsPanel onAfterAnalyze={() => navigation.navigate('Dashboard')} />
 
       <View style={styles.quickNavBar}>
         <Pressable
@@ -15,7 +15,7 @@ export function HabitsScreen({ navigation }) {
           style={({ pressed }) => [styles.navBtn, pressed && styles.navBtnPressed]}
         >
           <Text style={styles.navBtnText}>View 3D Twin</Text>
-          <ArrowRight size={13} color={COLORS.ink} />
+          <ArrowRight size={14} color={COLORS.ink} />
         </Pressable>
 
         <Pressable
@@ -23,7 +23,7 @@ export function HabitsScreen({ navigation }) {
           style={({ pressed }) => [styles.navBtn, pressed && styles.navBtnPressed]}
         >
           <Text style={styles.navBtnText}>System Insights</Text>
-          <ArrowRight size={13} color={COLORS.ink} />
+          <ArrowRight size={14} color={COLORS.ink} />
         </Pressable>
       </View>
     </ScreenLayout>
@@ -44,15 +44,15 @@ const styles = StyleSheet.create({
     borderColor: COLORS.rule,
     backgroundColor: COLORS.stoneHeader,
     paddingHorizontal: SPACING.md,
-    paddingVertical: 10,
+    paddingVertical: 12,
   },
   navBtnPressed: {
     borderColor: COLORS.ink,
     backgroundColor: COLORS.stone,
   },
   navBtnText: {
-    fontFamily: FONTS.sansMedium,
-    fontSize: 11.5,
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 13,
     color: COLORS.ink,
   },
 });

@@ -99,19 +99,20 @@ const styles = StyleSheet.create({
   },
   eyebrow: {
     fontFamily: FONTS.sansSemiBold,
-    fontSize: 10,
-    letterSpacing: 1.5,
+    fontSize: 11,
+    letterSpacing: 1.4,
     color: COLORS.inkMuted,
   },
   sectionTitle: {
     fontFamily: FONTS.serifRegular,
-    fontSize: 22,
+    fontSize: 24,
+    lineHeight: 30,
     color: COLORS.ink,
     marginTop: 3,
   },
   modeBadge: {
     fontFamily: FONTS.mono,
-    fontSize: 10,
+    fontSize: 10.5,
     letterSpacing: 0.8,
     color: COLORS.inkMuted,
   },
@@ -123,7 +124,7 @@ const styles = StyleSheet.create({
   },
   subEyebrow: {
     fontFamily: FONTS.sansSemiBold,
-    fontSize: 10,
+    fontSize: 10.5,
     letterSpacing: 1.3,
     color: COLORS.inkMuted,
   },
@@ -136,22 +137,22 @@ const styles = StyleSheet.create({
   },
   bigScore: {
     fontFamily: FONTS.serifRegular,
-    fontSize: 38,
-    lineHeight: 42,
+    fontSize: 44,
+    lineHeight: 48,
     color: COLORS.ink,
     fontVariant: ['tabular-nums'],
   },
   scoreStatus: {
     fontFamily: FONTS.sansMedium,
-    fontSize: 12,
+    fontSize: 13.5,
   },
   stripWrap: {
     marginTop: SPACING.lg,
   },
   summaryText: {
     fontFamily: FONTS.sansRegular,
-    fontSize: 12,
-    lineHeight: 19,
+    fontSize: 13.5,
+    lineHeight: 21,
     color: COLORS.inkBody,
     marginTop: SPACING.lg,
   },
@@ -163,8 +164,8 @@ const styles = StyleSheet.create({
   },
   quoteText: {
     fontFamily: FONTS.serifItalic,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 16,
+    lineHeight: 23,
     color: COLORS.ink,
   },
   disclaimerWrap: {
@@ -175,8 +176,8 @@ const styles = StyleSheet.create({
   },
   disclaimerText: {
     fontFamily: FONTS.sansRegular,
-    fontSize: 11,
-    lineHeight: 16,
+    fontSize: 12,
+    lineHeight: 18,
     color: COLORS.inkMuted,
   },
   ledger: {
@@ -192,14 +193,14 @@ const styles = StyleSheet.create({
   },
   recEyebrow: {
     fontFamily: FONTS.mono,
-    fontSize: 10,
-    letterSpacing: 1.2,
+    fontSize: 11,
+    letterSpacing: 1.1,
     color: COLORS.inkMuted,
   },
   recText: {
     fontFamily: FONTS.serifRegular,
-    fontSize: 17,
-    lineHeight: 23,
+    fontSize: 18.5,
+    lineHeight: 26,
     color: COLORS.ink,
   },
 });

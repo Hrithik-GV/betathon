@@ -68,13 +68,13 @@ const styles = StyleSheet.create({
   },
   countText: {
     fontFamily: FONTS.sansSemiBold,
-    fontSize: 11,
+    fontSize: 12,
     color: COLORS.ink,
     fontVariant: ['tabular-nums'],
   },
   labelText: {
     fontFamily: FONTS.sansRegular,
-    fontSize: 11,
+    fontSize: 12,
     color: COLORS.inkMuted,
   },
 });
