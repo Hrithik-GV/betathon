@@ -9,10 +9,12 @@ from dataclasses import dataclass
 from typing import Dict, List, Tuple
 
 from schemas.lifestyle import (
+    AnimationId,
     EducationalRecommendation,
     LifestyleInput,
     ORGAN_IDS,
     OrganId,
+    OrganImpact,
     VisualizationState,
 )
 
@@ -36,6 +38,15 @@ WARNING_THRESHOLD = 30
 CRITICAL_THRESHOLD = 60
 MAX_SCORE = 100
 MIN_SCORE = 0
+
+# Standardized educational visualization metadata per state.
+# Note: Organ keys (brain, heart, lungs, liver, kidneys, stomach) are abstract
+# identifiers; the frontend must map them to actual human.glb mesh names.
+VISUALIZATION_METADATA: Dict[VisualizationState, Tuple[str, AnimationId]] = {
+    "normal": ("#22C55E", "idle"),
+    "warning": ("#F59E0B", "pulse"),
+    "critical": ("#EF4444", "intense_pulse"),
+}
 
 
 @dataclass(frozen=True)
@@ -284,3 +295,58 @@ def evaluate_lifestyle_rules(
         _deduplicate_preserve_order(triggered_factors),
         structured_recommendations,
     )
+
+
+@dataclass(frozen=True)
+class EngineResult:
+    """Complete deterministic output from the rule-based health engine."""
+
+    overall_score: int
+    organs: Dict[OrganId, OrganImpact]
+    triggered_factors: List[str]
+    recommendations: List[EducationalRecommendation]
+
+
+def get_visualization_metadata(state: VisualizationState) -> Tuple[str, AnimationId]:
+    """Return (hex_color, animation_id) for a given visualization state."""
+    return VISUALIZATION_METADATA[state]
+
+
+def build_organ_impacts(
+    organ_scores: Dict[OrganId, int],
+    organ_reasons: Dict[OrganId, List[str]],
+) -> Dict[OrganId, OrganImpact]:
+    """Build standardized OrganImpact objects with color and animation metadata."""
+    organs: Dict[OrganId, OrganImpact] = {}  # type: ignore[assignment]
+    for organ in ORGAN_IDS:
+        organ_id: OrganId = organ  # type: ignore[assignment]
+        score = organ_scores[organ_id]
+        state = classify_visualization_state(score)
+        color, animation = get_visualization_metadata(state)
+        organs[organ_id] = OrganImpact(
+            status=state,
+            impact_score=score,
+            color=color,
+            animation=animation,
+            reasons=organ_reasons[organ_id],
+        )
+    return organs
+
+
+def analyze_lifestyle(data: LifestyleInput) -> EngineResult:
+    """Run deterministic lifestyle rules and attach 3D visualization metadata."""
+    (
+        overall_score,
+        organ_scores,
+        organ_reasons,
+        triggered_factors,
+        recommendations,
+    ) = evaluate_lifestyle_rules(data)
+    organs = build_organ_impacts(organ_scores, organ_reasons)
+    return EngineResult(
+        overall_score=overall_score,
+        organs=organs,
+        triggered_factors=triggered_factors,
+        recommendations=recommendations,
+    )
+
