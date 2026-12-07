@@ -26,7 +26,7 @@ export function RecommendationsSection() {
   return (
     <section
       aria-label="Lifestyle Recommendations"
-      className="mt-6 border border-[#202420]/15 bg-[#F5F3ED]"
+      className="border border-[#202420]/15 bg-[#F5F3ED]"
     >
       {/* Top Section Header */}
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#202420]/15 px-4 py-3.5 sm:px-6">
