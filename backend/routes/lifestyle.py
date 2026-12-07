@@ -1,0 +1,1 @@
+"""Lifestyle analysis API routes."""
