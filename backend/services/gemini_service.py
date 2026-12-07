@@ -45,8 +45,37 @@ from services.health_engine import EngineResult
 
 logger = logging.getLogger("bodyverse.gemini")
 
-DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+_FALLBACK_GEMINI_MODELS: Tuple[str, ...] = ("gemini-3.5-flash-lite", "gemini-flash-latest")
 GEMINI_TIMEOUT_MS = 12000
+
+
+def _get_candidate_gemini_models() -> List[str]:
+    """Return ordered deduplicated Gemini model names, starting with GEMINI_MODEL."""
+    configured = os.getenv("GEMINI_MODEL", "").strip()
+    candidates = [configured] if configured else []
+    candidates.append(DEFAULT_GEMINI_MODEL)
+    candidates.extend(_FALLBACK_GEMINI_MODELS)
+    seen = set()
+    ordered: List[str] = []
+    for name in candidates:
+        if name and name not in seen:
+            seen.add(name)
+            ordered.append(name)
+    return ordered
+
+
+def _extract_json_payload(raw_text: str) -> str:
+    """Trim whitespace and optional markdown code fences around JSON output."""
+    text = (raw_text or "").strip()
+    if text.startswith("```"):
+        lines = text.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        text = "\n".join(lines).strip()
+    return text
 
 _SYSTEM_INSTRUCTION = (
     "You are an educational wellness communicator for BODYVERSE, a 3D lifestyle "
@@ -214,11 +243,11 @@ def _call_gemini_api(
         config=types.GenerateContentConfig(
             system_instruction=_SYSTEM_INSTRUCTION,
             response_mime_type="application/json",
-            response_schema=AIExplanation,
+            response_json_schema=AIExplanation.model_json_schema(),
             temperature=0.4,
         ),
     )
-    raw_text = (response.text or "").strip()
+    raw_text = _extract_json_payload(response.text or "")
     if not raw_text:
         raise ValueError("Empty response received from Gemini.")
     return AIExplanation.model_validate_json(raw_text)
@@ -233,24 +262,31 @@ def generate_educational_explanation(
     if not api_key:
         return build_fallback_explanation(engine_result), "rule_based_fallback"
 
-    model_name = os.getenv("GEMINI_MODEL", "").strip() or DEFAULT_GEMINI_MODEL
     prompt = _build_prompt(lifestyle_input, engine_result)
 
-    try:
-        explanation = _call_gemini_api(
-            api_key=api_key,
-            model_name=model_name,
-            prompt=prompt,
-        )
-        return explanation, "gemini"
-    except genai_errors.APIError as exc:
-        logger.warning("Gemini API error (status=%s); using fallback.", getattr(exc, "code", "unknown"))
-    except (ValidationError, ValueError, json.JSONDecodeError):
-        logger.warning("Gemini returned malformed or invalid structured output; using fallback.")
-    except (TimeoutError, OSError):
-        logger.warning("Gemini request timed out or encountered a network error; using fallback.")
-    except Exception:
-        logger.warning("Unexpected Gemini integration failure; using fallback.")
+    for model_name in _get_candidate_gemini_models():
+        try:
+            explanation = _call_gemini_api(
+                api_key=api_key,
+                model_name=model_name,
+                prompt=prompt,
+            )
+            return explanation, "gemini"
+        except genai_errors.APIError as exc:
+            status = getattr(exc, "code", "unknown")
+            logger.warning("Gemini API error (model=%s, status=%s).", model_name, status)
+            if status == 404:
+                continue
+            break
+        except (ValidationError, ValueError, json.JSONDecodeError):
+            logger.warning("Gemini returned malformed or invalid structured output; using fallback.")
+            break
+        except (TimeoutError, OSError):
+            logger.warning("Gemini request timed out or encountered a network error; using fallback.")
+            break
+        except Exception:
+            logger.warning("Unexpected Gemini integration failure; using fallback.")
+            break
 
     return build_fallback_explanation(engine_result), "rule_based_fallback"
 
@@ -486,11 +522,11 @@ def _call_gemini_multimodal_sync(
         config=types.GenerateContentConfig(
             system_instruction=system_instruction,
             response_mime_type="application/json",
-            response_schema=response_schema,
+            response_json_schema=response_schema.model_json_schema(),
             temperature=0.2,
         ),
     )
-    raw_text = (response.text or "").strip()
+    raw_text = _extract_json_payload(response.text or "")
     if not raw_text:
         raise ValueError("Empty response received from Gemini.")
     return response_schema.model_validate_json(raw_text)
@@ -503,7 +539,7 @@ async def _call_gemini_multimodal_with_retry(
     mime_type: str,
     response_schema: Type[_T],
 ) -> _T:
-    """Offload multimodal Gemini call to threadpool with bounded transient retries."""
+    """Offload multimodal Gemini call to threadpool with model fallback and bounded retries."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         raise ScannerServiceError(
@@ -513,76 +549,89 @@ async def _call_gemini_multimodal_with_retry(
             retryable=False,
         )
 
-    model_name = os.getenv("GEMINI_MODEL", "").strip() or DEFAULT_GEMINI_MODEL
+    candidate_models = _get_candidate_gemini_models()
     last_error: Optional[ScannerServiceError] = None
 
-    for attempt in range(_MAX_TRANSIENT_RETRIES + 1):
-        try:
-            return await asyncio.to_thread(
-                _call_gemini_multimodal_sync,
-                api_key,
-                model_name,
-                system_instruction,
-                prompt,
-                image_bytes,
-                mime_type,
-                response_schema,
-            )
-        except genai_errors.APIError as exc:
-            status = getattr(exc, "code", None)
-            logger.warning("Gemini scanner API error (status=%s).", status)
-            if status in (429, 500, 502, 503, 504):
+    for model_idx, model_name in enumerate(candidate_models):
+        has_next_model = model_idx + 1 < len(candidate_models)
+        for attempt in range(_MAX_TRANSIENT_RETRIES + 1):
+            try:
+                return await asyncio.to_thread(
+                    _call_gemini_multimodal_sync,
+                    api_key,
+                    model_name,
+                    system_instruction,
+                    prompt,
+                    image_bytes,
+                    mime_type,
+                    response_schema,
+                )
+            except genai_errors.APIError as exc:
+                status = getattr(exc, "code", None)
+                logger.warning("Gemini scanner API error (model=%s, status=%s).", model_name, status)
+                if status == 404 and has_next_model:
+                    last_error = ScannerServiceError(
+                        status_code=503,
+                        code="SCANNER_CONFIGURATION_ERROR",
+                        message="The scanner model configuration is unavailable. Please use manual entry.",
+                        retryable=False,
+                    )
+                    break
+                if status in (429, 500, 502, 503, 504):
+                    last_error = ScannerServiceError(
+                        status_code=503 if status != 429 else 429,
+                        code="SCANNER_RATE_LIMITED" if status == 429 else "SCANNER_UNAVAILABLE",
+                        message="The scanner is temporarily unavailable. Please retry or enter items manually.",
+                        retryable=True,
+                    )
+                    if attempt < _MAX_TRANSIENT_RETRIES:
+                        await asyncio.sleep(0.5)
+                        continue
+                    raise last_error
+                if status in (400, 404):
+                    raise ScannerServiceError(
+                        status_code=503,
+                        code="SCANNER_CONFIGURATION_ERROR",
+                        message="The scanner model configuration is unavailable. Please use manual entry.",
+                        retryable=False,
+                    )
+                raise ScannerServiceError(
+                    status_code=503,
+                    code="SCANNER_UNAVAILABLE",
+                    message="The scanner is temporarily unavailable.",
+                    retryable=True,
+                )
+            except (ValidationError, ValueError, json.JSONDecodeError) as exc:
+                logger.warning(
+                    "Gemini scanner returned invalid structured output (%s).",
+                    type(exc).__name__,
+                )
+                raise ScannerServiceError(
+                    status_code=502,
+                    code="SCANNER_INVALID_RESPONSE",
+                    message="The scanner could not parse the image reliably. Please retry or enter items manually.",
+                    retryable=True,
+                )
+            except (TimeoutError, OSError):
+                logger.warning("Gemini scanner request timed out or failed network call.")
                 last_error = ScannerServiceError(
-                    status_code=503 if status != 429 else 429,
-                    code="SCANNER_RATE_LIMITED" if status == 429 else "SCANNER_UNAVAILABLE",
-                    message="The scanner is temporarily unavailable. Please retry or enter items manually.",
+                    status_code=504,
+                    code="SCANNER_TIMEOUT",
+                    message="The scanner request timed out. Please retry or enter items manually.",
                     retryable=True,
                 )
                 if attempt < _MAX_TRANSIENT_RETRIES:
                     await asyncio.sleep(0.5)
                     continue
                 raise last_error
-            if status in (400, 404):
+            except Exception:
+                logger.warning("Unexpected error during Gemini scanner call.")
                 raise ScannerServiceError(
                     status_code=503,
-                    code="SCANNER_CONFIGURATION_ERROR",
-                    message="The scanner model configuration is unavailable. Please use manual entry.",
-                    retryable=False,
+                    code="SCANNER_UNAVAILABLE",
+                    message="The scanner is temporarily unavailable.",
+                    retryable=True,
                 )
-            raise ScannerServiceError(
-                status_code=503,
-                code="SCANNER_UNAVAILABLE",
-                message="The scanner is temporarily unavailable.",
-                retryable=True,
-            )
-        except (ValidationError, ValueError, json.JSONDecodeError):
-            logger.warning("Gemini scanner returned invalid structured output.")
-            raise ScannerServiceError(
-                status_code=502,
-                code="SCANNER_INVALID_RESPONSE",
-                message="The scanner could not parse the image reliably. Please retry or enter items manually.",
-                retryable=True,
-            )
-        except (TimeoutError, OSError):
-            logger.warning("Gemini scanner request timed out or failed network call.")
-            last_error = ScannerServiceError(
-                status_code=504,
-                code="SCANNER_TIMEOUT",
-                message="The scanner request timed out. Please retry or enter items manually.",
-                retryable=True,
-            )
-            if attempt < _MAX_TRANSIENT_RETRIES:
-                await asyncio.sleep(0.5)
-                continue
-            raise last_error
-        except Exception:
-            logger.warning("Unexpected error during Gemini scanner call.")
-            raise ScannerServiceError(
-                status_code=503,
-                code="SCANNER_UNAVAILABLE",
-                message="The scanner is temporarily unavailable.",
-                retryable=True,
-            )
 
     raise last_error or ScannerServiceError(
         status_code=503,
@@ -598,7 +647,7 @@ class _GeminiMealItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str = Field(..., min_length=1, max_length=200)
-    quantity_value: float = Field(..., gt=0.0, le=10000.0)
+    quantity_value: float = Field(..., ge=0.0, le=10000.0)
     quantity_unit: QuantityUnit
     nutrients: NutrientValues
     uncertainty: UncertaintyLevel = "medium"
@@ -704,13 +753,17 @@ async def analyze_meal_image(image_bytes: bytes, mime_type: str) -> MealScanResp
 
     items: List[FoodItem] = []
     for raw_item in extraction.items:
-        qty = FoodQuantity(value=raw_item.quantity_value, unit=raw_item.quantity_unit)
+        safe_name = raw_item.name.strip()
+        if not safe_name:
+            continue
+        safe_qty = raw_item.quantity_value if raw_item.quantity_value > 0 else 1.0
+        qty = FoodQuantity(value=safe_qty, unit=raw_item.quantity_unit)
         missing = _compute_missing_fields(raw_item.nutrients)
         prov = _build_uniform_provenance(raw_item.nutrients, "ai_estimated")
         items.append(
             FoodItem(
                 item_id=str(uuid.uuid4()),
-                name=raw_item.name.strip(),
+                name=safe_name,
                 quantity=qty,
                 nutrition_basis="per_portion",
                 reference_quantity=qty,
@@ -721,6 +774,20 @@ async def analyze_meal_image(image_bytes: bytes, mime_type: str) -> MealScanResp
                 assumptions=raw_item.assumptions,
                 missing_fields=missing,
             )
+        )
+
+    if not items:
+        return MealScanResponse(
+            scan_id=scan_id,
+            scan_type="meal",
+            status="unclear_image",
+            requires_confirmation=True,
+            items=[],
+            combined_totals=None,
+            warnings=[
+                "No recognizable food items were detected. Please upload a clearer photo or enter items manually."
+            ],
+            message="Please upload a clearer meal photo or enter your food items manually.",
         )
 
     combined = _sum_nutrients_deterministically(items)
@@ -748,7 +815,7 @@ class _GeminiPackageColumn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     basis: str = Field(..., description="One of: per_100g, per_100ml, per_serving, unknown")
-    reference_value: Optional[float] = Field(default=None, gt=0.0, le=10000.0)
+    reference_value: Optional[float] = Field(default=None, ge=0.0, le=10000.0)
     reference_unit: Optional[QuantityUnit] = None
     nutrients: NutrientValues
     energy_kj: Optional[float] = Field(default=None, ge=0.0, le=200000.0)
@@ -765,11 +832,11 @@ class _GeminiPackageExtraction(BaseModel):
     unreadable_reason: Optional[str] = None
     product_name: Optional[str] = None
     brand: Optional[str] = None
-    package_value: Optional[float] = Field(default=None, gt=0.0, le=100000.0)
+    package_value: Optional[float] = Field(default=None, ge=0.0, le=100000.0)
     package_unit: Optional[QuantityUnit] = None
-    serving_value: Optional[float] = Field(default=None, gt=0.0, le=10000.0)
+    serving_value: Optional[float] = Field(default=None, ge=0.0, le=10000.0)
     serving_unit: Optional[QuantityUnit] = None
-    servings_per_package: Optional[float] = Field(default=None, gt=0.0, le=1000.0)
+    servings_per_package: Optional[float] = Field(default=None, ge=0.0, le=1000.0)
     columns: List[_GeminiPackageColumn] = Field(default_factory=list)
 
 
@@ -802,7 +869,11 @@ def _resolve_column_reference_quantity(
     serving_size: Optional[FoodQuantity],
 ) -> Optional[FoodQuantity]:
     """Determine explicit reference quantity for a label column."""
-    if raw_col.reference_value is not None and raw_col.reference_unit is not None:
+    if (
+        raw_col.reference_value is not None
+        and raw_col.reference_value > 0
+        and raw_col.reference_unit is not None
+    ):
         return FoodQuantity(value=raw_col.reference_value, unit=raw_col.reference_unit)
     if basis == "per_100g":
         return FoodQuantity(value=100.0, unit="g")
@@ -855,12 +926,16 @@ async def analyze_nutrition_label(
 
     package_quantity = (
         FoodQuantity(value=extraction.package_value, unit=extraction.package_unit)
-        if extraction.package_value is not None and extraction.package_unit is not None
+        if extraction.package_value is not None
+        and extraction.package_value > 0
+        and extraction.package_unit is not None
         else None
     )
     serving_size = (
         FoodQuantity(value=extraction.serving_value, unit=extraction.serving_unit)
-        if extraction.serving_value is not None and extraction.serving_unit is not None
+        if extraction.serving_value is not None
+        and extraction.serving_value > 0
+        and extraction.serving_unit is not None
         else None
     )
 
@@ -928,7 +1003,12 @@ async def analyze_nutrition_label(
         brand=extraction.brand,
         package_quantity=package_quantity,
         serving_size=serving_size,
-        servings_per_package=extraction.servings_per_package,
+        servings_per_package=(
+            extraction.servings_per_package
+            if extraction.servings_per_package is not None
+            and extraction.servings_per_package > 0
+            else None
+        ),
         nutrition_columns=columns,
         missing_fields=sorted(all_missing),
         warnings=list(dict.fromkeys(scan_warnings)),
