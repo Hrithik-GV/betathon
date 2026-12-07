@@ -5,19 +5,25 @@ educational constants used solely to drive 3D mascot visualization states.
 They are not clinically validated and do not diagnose any medical condition.
 """
 
-from dataclasses import dataclass, field as dataclass_field
+from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 import hashlib
+import os
 import secrets
 import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
 import uuid
 
+from pymongo import ASCENDING, DESCENDING, MongoClient, ReturnDocument
+from pymongo.database import Database
+
 from schemas.lifestyle import (
     AnimationId,
     CANONICAL_NUTRIENT_FIELDS,
+    DailyLifestyleRecord,
+    DailyLifestyleUpsert,
     DailyNutritionSummary,
     EducationalRecommendation,
     FoodEntry,
@@ -40,6 +46,7 @@ from schemas.lifestyle import (
     OrganId,
     OrganImpact,
     SimulationNutritionSummary,
+    UserEnergyProfile,
     VisualizationState,
     check_nutrient_consistency,
 )
@@ -268,6 +275,27 @@ def _evaluate_rules(
                 reason="Occasional alcohol consumption",
                 recommendation="Keep alcohol consumption moderate and stay hydrated.",
                 organ_impacts={"liver": 15, "stomach": 10},
+            )
+        )
+
+    # 9. Optional sleep quality & sitting duration
+    if data.sleep_quality == "poor":
+        outcomes.append(
+            _RuleOutcome(
+                factor="Poor sleep quality",
+                reason="Poor self-reported sleep quality",
+                recommendation="Create a dark, quiet sleep environment and keep a regular bedtime.",
+                organ_impacts={"brain": 10, "heart": 8},
+            )
+        )
+
+    if data.sitting_hours is not None and data.sitting_hours > 9.0:
+        outcomes.append(
+            _RuleOutcome(
+                factor="Prolonged sitting",
+                reason="Prolonged daily sitting duration",
+                recommendation="Stand up and move briefly every 45 to 60 minutes during the day.",
+                organ_impacts={"heart": 12},
             )
         )
 
@@ -789,16 +817,13 @@ def calculate_nutrition_preview(
 
 
 # ---------------------------------------------------------------------------
-# Session-Scoped Scan Drafts & Unified Daily Food Log (Stages 7 & 8)
-# Note: Temporary MVP in-memory storage; data is lost on server restart and
-# requires running Uvicorn with a single worker process.
+# MongoDB Atlas Persistence Layer (with mongomock fallback when URI is unset)
+# Collections: food_logs, daily_lifestyle, simulation_history,
+#              nutrition_sessions, scan_drafts, user_profiles, day_completions
 # ---------------------------------------------------------------------------
 SESSION_TTL_SECONDS = 24 * 60 * 60
 DRAFT_TTL_SECONDS = 30 * 60
-MAX_ACTIVE_SESSIONS = 200
-MAX_DRAFTS_PER_SESSION = 50
 MAX_ENTRIES_PER_SESSION = 500
-MAX_IDEMPOTENCY_KEYS_PER_SESSION = 500
 
 
 class FoodLogError(Exception):
@@ -811,32 +836,67 @@ class FoodLogError(Exception):
         self.message = message
 
 
-@dataclass
-class _ScanDraftRecord:
-    """Temporary metadata for a pending scan draft (no image bytes retained)."""
-
-    scan_id: str
-    scan_type: str
-    item_ids: Tuple[str, ...]
-    expires_at: float
-    confirmed_item_ids: set[str] = dataclass_field(default_factory=set)
+_DB_LOCK = threading.RLock()
+_MONGO_CLIENT: Any = None
+_MONGO_DB: Optional[Database] = None
+_STORAGE_MODE: str = "uninitialized"
 
 
-@dataclass
-class _SessionBucket:
-    """In-memory isolated state for one opaque MVP session."""
+def _ensure_indexes(db: Database) -> None:
+    """Create required indexes idempotently across collections."""
+    db["nutrition_sessions"].create_index([("session_id", ASCENDING)], unique=True)
+    db["scan_drafts"].create_index(
+        [("session_id", ASCENDING), ("scan_id", ASCENDING)], unique=True
+    )
+    db["food_logs"].create_index(
+        [("session_id", ASCENDING), ("entry_id", ASCENDING)], unique=True
+    )
+    db["food_logs"].create_index(
+        [("session_id", ASCENDING), ("consumption_date", ASCENDING)]
+    )
+    db["daily_lifestyle"].create_index(
+        [("session_id", ASCENDING), ("date", ASCENDING)], unique=True
+    )
+    db["simulation_history"].create_index([("snapshot_id", ASCENDING)], unique=True)
+    db["simulation_history"].create_index(
+        [("session_id", ASCENDING), ("date", ASCENDING), ("created_at", DESCENDING)]
+    )
+    db["user_profiles"].create_index([("session_id", ASCENDING)], unique=True)
+    db["day_completions"].create_index(
+        [("session_id", ASCENDING), ("date", ASCENDING)], unique=True
+    )
 
-    session_id: str
-    created_at: float
-    expires_at: float
-    drafts: Dict[str, _ScanDraftRecord] = dataclass_field(default_factory=dict)
-    entries: Dict[str, FoodEntry] = dataclass_field(default_factory=dict)
-    idempotency_records: Dict[str, Tuple[str, str]] = dataclass_field(default_factory=dict)
-    completed_dates: set[str] = dataclass_field(default_factory=set)
+
+def _get_mongo_db() -> Database:
+    """Return initialized MongoDB Atlas Database, or mongomock if MONGODB_URI is empty."""
+    global _MONGO_CLIENT, _MONGO_DB, _STORAGE_MODE
+    with _DB_LOCK:
+        if _MONGO_DB is not None:
+            return _MONGO_DB
+
+        uri = os.getenv("MONGODB_URI", "").strip()
+        db_name = os.getenv("MONGODB_DB_NAME", "bodyverse").strip() or "bodyverse"
+
+        if uri:
+            client: Any = MongoClient(uri, serverSelectionTimeoutMS=5000)
+            client.admin.command("ping")
+            _STORAGE_MODE = "mongodb_atlas"
+        else:
+            import mongomock
+
+            client = mongomock.MongoClient()
+            _STORAGE_MODE = "mongomock_in_memory"
+
+        _MONGO_CLIENT = client
+        _MONGO_DB = client[db_name]
+        _ensure_indexes(_MONGO_DB)
+        return _MONGO_DB
 
 
-_STORAGE_LOCK = threading.RLock()
-_SESSIONS: Dict[str, _SessionBucket] = {}
+def get_storage_backend_info() -> str:
+    """Return active persistence backend identifier without exposing secrets."""
+    _get_mongo_db()
+    return _STORAGE_MODE
 
 
 def _now_utc_iso() -> str:
@@ -844,65 +904,46 @@ def _now_utc_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _prune_expired_sessions_locked(now_ts: float) -> None:
-    """Remove expired sessions while holding _STORAGE_LOCK."""
-    expired_ids = [
-        sid for sid, bucket in _SESSIONS.items() if bucket.expires_at <= now_ts
-    ]
-    for sid in expired_ids:
-        _SESSIONS.pop(sid, None)
-
-
-def _prune_expired_drafts_locked(bucket: _SessionBucket, now_ts: float) -> None:
-    """Remove expired scan drafts for a session while holding _STORAGE_LOCK."""
-    expired = [
-        scan_id
-        for scan_id, draft in bucket.drafts.items()
-        if draft.expires_at <= now_ts
-    ]
-    for scan_id in expired:
-        bucket.drafts.pop(scan_id, None)
-
-
 def create_nutrition_session() -> Tuple[str, str]:
-    """Create a new opaque, unpredictable session identifier for MVP isolation."""
+    """Create a new opaque, unpredictable session identifier persisted in MongoDB."""
+    db = _get_mongo_db()
     now_ts = time.time()
     expires_ts = now_ts + SESSION_TTL_SECONDS
     session_id = secrets.token_urlsafe(32)
     expires_iso = datetime.fromtimestamp(expires_ts, tz=timezone.utc).isoformat()
 
-    with _STORAGE_LOCK:
-        _prune_expired_sessions_locked(now_ts)
-        while len(_SESSIONS) >= MAX_ACTIVE_SESSIONS:
-            oldest_sid = min(_SESSIONS, key=lambda k: _SESSIONS[k].created_at)
-            _SESSIONS.pop(oldest_sid, None)
-
-        _SESSIONS[session_id] = _SessionBucket(
-            session_id=session_id,
-            created_at=now_ts,
-            expires_at=expires_ts,
-        )
+    db["nutrition_sessions"].insert_one(
+        {
+            "session_id": session_id,
+            "created_at": now_ts,
+            "expires_at": expires_ts,
+            "expires_iso": expires_iso,
+        }
+    )
     return session_id, expires_iso
 
 
-def _get_valid_session_locked(session_id: Optional[str]) -> _SessionBucket:
-    """Validate session_id and return its bucket while holding _STORAGE_LOCK."""
+def _require_valid_session(session_id: Optional[str]) -> str:
+    """Validate session_id against MongoDB and return cleaned session_id."""
     if not session_id or not session_id.strip():
         raise FoodLogError(
             401,
             "MISSING_SESSION",
             "X-Session-Id header is required for nutrition operations.",
         )
+    clean_sid = session_id.strip()
+    db = _get_mongo_db()
     now_ts = time.time()
-    _prune_expired_sessions_locked(now_ts)
-    bucket = _SESSIONS.get(session_id.strip())
-    if bucket is None:
+    doc = db["nutrition_sessions"].find_one({"session_id": clean_sid})
+    if doc is None or doc.get("expires_at", 0) <= now_ts:
+        if doc is not None:
+            db["nutrition_sessions"].delete_one({"session_id": clean_sid})
         raise FoodLogError(
             401,
             "INVALID_OR_EXPIRED_SESSION",
             "Session is invalid or has expired. Create a new session via POST /api/nutrition/session.",
         )
-    return bucket
+    return clean_sid
 
 
 def register_scan_draft(
@@ -911,20 +952,25 @@ def register_scan_draft(
     scan_type: str,
     item_ids: List[str],
 ) -> None:
-    """Register a temporary scan draft in the owning session without storing images."""
+    """Register a temporary scan draft in MongoDB without storing image bytes."""
+    clean_sid = _require_valid_session(session_id)
+    db = _get_mongo_db()
     now_ts = time.time()
-    with _STORAGE_LOCK:
-        bucket = _get_valid_session_locked(session_id)
-        _prune_expired_drafts_locked(bucket, now_ts)
-        while len(bucket.drafts) >= MAX_DRAFTS_PER_SESSION:
-            oldest_scan = min(bucket.drafts, key=lambda k: bucket.drafts[k].expires_at)
-            bucket.drafts.pop(oldest_scan, None)
-        bucket.drafts[scan_id] = _ScanDraftRecord(
-            scan_id=scan_id,
-            scan_type=scan_type,
-            item_ids=tuple(item_ids),
-            expires_at=now_ts + DRAFT_TTL_SECONDS,
-        )
+    db["scan_drafts"].delete_many(
+        {"session_id": clean_sid, "expires_at": {"$lte": now_ts}}
+    )
+    db["scan_drafts"].replace_one(
+        {"session_id": clean_sid, "scan_id": scan_id},
+        {
+            "session_id": clean_sid,
+            "scan_id": scan_id,
+            "scan_type": scan_type,
+            "item_ids": list(item_ids),
+            "confirmed_item_ids": [],
+            "expires_at": now_ts + DRAFT_TTL_SECONDS,
+        },
+        upsert=True,
+    )
 
 
 def _payload_hash(payload: FoodEntryCreate) -> str:
@@ -932,37 +978,43 @@ def _payload_hash(payload: FoodEntryCreate) -> str:
     return hashlib.sha256(payload.model_dump_json().encode("utf-8")).hexdigest()
 
 
+def _doc_to_food_entry(doc: Dict[str, Any]) -> FoodEntry:
+    """Convert a MongoDB food_logs document into a validated FoodEntry schema."""
+    clean = {k: v for k, v in doc.items() if k not in ("_id", "session_id", "idempotency_key", "payload_hash")}
+    return FoodEntry.model_validate(clean)
+
+
 def create_food_entry(
     session_id: str,
     payload: FoodEntryCreate,
     idempotency_key: Optional[str] = None,
 ) -> FoodEntry:
-    """Validate, calculate, and persist a confirmed food entry for the session."""
+    """Validate, calculate, and persist a confirmed food entry in food_logs."""
+    clean_sid = _require_valid_session(session_id)
+    db = _get_mongo_db()
     now_ts = time.time()
     req_hash = _payload_hash(payload)
+    clean_key = idempotency_key.strip() if idempotency_key and idempotency_key.strip() else None
 
-    with _STORAGE_LOCK:
-        bucket = _get_valid_session_locked(session_id)
-
-        if idempotency_key:
-            clean_key = idempotency_key.strip()
-            if clean_key in bucket.idempotency_records:
-                prev_hash, prev_entry_id = bucket.idempotency_records[clean_key]
-                if prev_hash != req_hash:
+    with _DB_LOCK:
+        if clean_key:
+            existing_doc = db["food_logs"].find_one(
+                {"session_id": clean_sid, "idempotency_key": clean_key}
+            )
+            if existing_doc is not None:
+                if existing_doc.get("payload_hash") != req_hash:
                     raise FoodLogError(
                         409,
                         "IDEMPOTENCY_CONFLICT",
                         "Idempotency-Key was already used with a different request payload.",
                     )
-                existing_entry = bucket.entries.get(prev_entry_id)
-                if existing_entry is not None:
-                    return existing_entry
+                return _doc_to_food_entry(existing_doc)
 
-        # Validate scan draft confirmation if scan_id is supplied
         if payload.scan_id is not None:
-            _prune_expired_drafts_locked(bucket, now_ts)
-            draft = bucket.drafts.get(payload.scan_id)
-            if draft is None:
+            draft = db["scan_drafts"].find_one(
+                {"session_id": clean_sid, "scan_id": payload.scan_id}
+            )
+            if draft is None or draft.get("expires_at", 0) <= now_ts:
                 raise FoodLogError(
                     404,
                     "SCAN_DRAFT_NOT_FOUND_OR_EXPIRED",
@@ -970,7 +1022,7 @@ def create_food_entry(
                 )
             item_key = payload.source_item_id or "__default__"
             if (
-                item_key in draft.confirmed_item_ids
+                item_key in draft.get("confirmed_item_ids", [])
                 and payload.consumption_event_id is None
             ):
                 raise FoodLogError(
@@ -982,7 +1034,7 @@ def create_food_entry(
                     ),
                 )
 
-        if len(bucket.entries) >= MAX_ENTRIES_PER_SESSION:
+        if db["food_logs"].count_documents({"session_id": clean_sid}) >= MAX_ENTRIES_PER_SESSION:
             raise FoodLogError(
                 429,
                 "FOOD_LOG_CAPACITY_REACHED",
@@ -1000,7 +1052,6 @@ def create_food_entry(
             composition_unchanged=payload.composition_unchanged,
         )
 
-        # Preserve unknown nutrients as null and warn if unacknowledged
         has_nulls = any(
             getattr(consumed_nutrients, field) is None
             for field in CANONICAL_NUTRIENT_FIELDS
@@ -1039,19 +1090,20 @@ def create_food_entry(
             updated_at=now_iso,
             revision=1,
         )
-        bucket.entries[entry.entry_id] = entry
 
-        if payload.scan_id is not None and payload.scan_id in bucket.drafts:
+        doc = entry.model_dump(mode="json")
+        doc["session_id"] = clean_sid
+        if clean_key:
+            doc["idempotency_key"] = clean_key
+            doc["payload_hash"] = req_hash
+
+        db["food_logs"].insert_one(doc)
+
+        if payload.scan_id is not None:
             item_key = payload.source_item_id or "__default__"
-            bucket.drafts[payload.scan_id].confirmed_item_ids.add(item_key)
-
-        if idempotency_key:
-            if len(bucket.idempotency_records) >= MAX_IDEMPOTENCY_KEYS_PER_SESSION:
-                oldest_key = next(iter(bucket.idempotency_records))
-                bucket.idempotency_records.pop(oldest_key, None)
-            bucket.idempotency_records[idempotency_key.strip()] = (
-                req_hash,
-                entry.entry_id,
+            db["scan_drafts"].update_one(
+                {"session_id": clean_sid, "scan_id": payload.scan_id},
+                {"$addToSet": {"confirmed_item_ids": item_key}},
             )
 
         return entry
@@ -1062,25 +1114,27 @@ def list_food_entries(
     consumption_date: Optional[date] = None,
     meal_category: Optional[MealCategory] = None,
 ) -> List[FoodEntry]:
-    """List confirmed food entries for a session with optional date/meal filters."""
-    with _STORAGE_LOCK:
-        bucket = _get_valid_session_locked(session_id)
-        entries = list(bucket.entries.values())
-        if consumption_date is not None:
-            entries = [e for e in entries if e.consumption_date == consumption_date]
-        if meal_category is not None:
-            entries = [e for e in entries if e.meal_category == meal_category]
-        return sorted(entries, key=lambda e: e.created_at)
+    """List confirmed food entries from food_logs with optional date/meal filters."""
+    clean_sid = _require_valid_session(session_id)
+    db = _get_mongo_db()
+    query: Dict[str, Any] = {"session_id": clean_sid}
+    if consumption_date is not None:
+        query["consumption_date"] = consumption_date.isoformat()
+    if meal_category is not None:
+        query["meal_category"] = meal_category
+
+    cursor = db["food_logs"].find(query).sort("created_at", ASCENDING)
+    return [_doc_to_food_entry(doc) for doc in cursor]
 
 
 def get_food_entry(session_id: str, entry_id: str) -> FoodEntry:
-    """Retrieve a single confirmed food entry belonging to the session."""
-    with _STORAGE_LOCK:
-        bucket = _get_valid_session_locked(session_id)
-        entry = bucket.entries.get(entry_id)
-        if entry is None:
-            raise FoodLogError(404, "ENTRY_NOT_FOUND", "Food entry not found.")
-        return entry
+    """Retrieve a single confirmed food entry from food_logs."""
+    clean_sid = _require_valid_session(session_id)
+    db = _get_mongo_db()
+    doc = db["food_logs"].find_one({"session_id": clean_sid, "entry_id": entry_id})
+    if doc is None:
+        raise FoodLogError(404, "ENTRY_NOT_FOUND", "Food entry not found.")
+    return _doc_to_food_entry(doc)
 
 
 def update_food_entry(
@@ -1088,12 +1142,17 @@ def update_food_entry(
     entry_id: str,
     payload: FoodEntryUpdate,
 ) -> FoodEntry:
-    """Update an existing confirmed food entry and recalculate consumed nutrients."""
-    with _STORAGE_LOCK:
-        bucket = _get_valid_session_locked(session_id)
-        existing = bucket.entries.get(entry_id)
-        if existing is None:
+    """Update an existing confirmed food entry in food_logs and recalculate."""
+    clean_sid = _require_valid_session(session_id)
+    db = _get_mongo_db()
+
+    with _DB_LOCK:
+        existing_doc = db["food_logs"].find_one(
+            {"session_id": clean_sid, "entry_id": entry_id}
+        )
+        if existing_doc is None:
             raise FoodLogError(404, "ENTRY_NOT_FOUND", "Food entry not found.")
+        existing = _doc_to_food_entry(existing_doc)
 
         if (
             payload.expected_revision is not None
@@ -1156,37 +1215,205 @@ def update_food_entry(
                 "revision": existing.revision + 1,
             }
         )
-        bucket.entries[entry_id] = updated
+
+        updated_doc = updated.model_dump(mode="json")
+        db["food_logs"].update_one(
+            {"session_id": clean_sid, "entry_id": entry_id},
+            {"$set": updated_doc},
+        )
         return updated
 
 
 def delete_food_entry(session_id: str, entry_id: str) -> None:
-    """Delete a confirmed food entry belonging to the session."""
-    with _STORAGE_LOCK:
-        bucket = _get_valid_session_locked(session_id)
-        if entry_id not in bucket.entries:
-            raise FoodLogError(404, "ENTRY_NOT_FOUND", "Food entry not found.")
-        bucket.entries.pop(entry_id, None)
+    """Delete a confirmed food entry from food_logs."""
+    clean_sid = _require_valid_session(session_id)
+    db = _get_mongo_db()
+    result = db["food_logs"].delete_one(
+        {"session_id": clean_sid, "entry_id": entry_id}
+    )
+    if result.deleted_count == 0:
+        raise FoodLogError(404, "ENTRY_NOT_FOUND", "Food entry not found.")
 
 
 def set_day_completion_status(
     session_id: str, consumption_date: date, complete: bool
 ) -> None:
     """Explicitly mark a local consumption date as complete or partial."""
-    with _STORAGE_LOCK:
-        bucket = _get_valid_session_locked(session_id)
-        key = consumption_date.isoformat()
-        if complete:
-            bucket.completed_dates.add(key)
-        else:
-            bucket.completed_dates.discard(key)
+    clean_sid = _require_valid_session(session_id)
+    db = _get_mongo_db()
+    date_str = consumption_date.isoformat()
+    if complete:
+        db["day_completions"].replace_one(
+            {"session_id": clean_sid, "date": date_str},
+            {"session_id": clean_sid, "date": date_str, "day_complete": True},
+            upsert=True,
+        )
+    else:
+        db["day_completions"].delete_one({"session_id": clean_sid, "date": date_str})
 
 
 def is_day_marked_complete(session_id: str, consumption_date: date) -> bool:
     """Return whether a session explicitly marked the given date as complete."""
-    with _STORAGE_LOCK:
-        bucket = _get_valid_session_locked(session_id)
-        return consumption_date.isoformat() in bucket.completed_dates
+    clean_sid = _require_valid_session(session_id)
+    db = _get_mongo_db()
+    doc = db["day_completions"].find_one(
+        {"session_id": clean_sid, "date": consumption_date.isoformat()}
+    )
+    return bool(doc and doc.get("day_complete"))
+
+
+# ---------------------------------------------------------------------------
+# User Energy Profile, Daily Lifestyle (daily_lifestyle) & History
+# ---------------------------------------------------------------------------
+def upsert_user_energy_profile(
+    session_id: str, profile: UserEnergyProfile
+) -> UserEnergyProfile:
+    """Persist or update optional adult profile for energy expenditure estimation."""
+    clean_sid = _require_valid_session(session_id)
+    db = _get_mongo_db()
+    doc = profile.model_dump(mode="json")
+    doc["session_id"] = clean_sid
+    doc["updated_at"] = _now_utc_iso()
+    db["user_profiles"].replace_one({"session_id": clean_sid}, doc, upsert=True)
+    return profile
+
+
+def get_user_energy_profile(session_id: str) -> Optional[UserEnergyProfile]:
+    """Retrieve optional adult energy profile for a session."""
+    clean_sid = _require_valid_session(session_id)
+    db = _get_mongo_db()
+    doc = db["user_profiles"].find_one({"session_id": clean_sid})
+    if doc is None:
+        return None
+    clean = {k: v for k, v in doc.items() if k not in ("_id", "session_id", "updated_at")}
+    return UserEnergyProfile.model_validate(clean)
+
+
+def estimate_daily_energy_expenditure(
+    profile: UserEnergyProfile,
+    exercise_minutes: int = 0,
+    sitting_hours: Optional[float] = None,
+) -> float:
+    """Estimate daily energy expenditure (kcal) using Mifflin-St Jeor + activity factor."""
+    base = (
+        Decimal("10") * Decimal(str(profile.weight_kg))
+        + Decimal("6.25") * Decimal(str(profile.height_cm))
+        - Decimal("5") * Decimal(str(profile.age_years))
+    )
+    bmr = base + (Decimal("5") if profile.biological_sex == "male" else Decimal("-161"))
+
+    if exercise_minutes >= 60:
+        multiplier = Decimal("1.55")
+    elif exercise_minutes >= 30:
+        multiplier = Decimal("1.375")
+    elif sitting_hours is not None and sitting_hours >= 10.0 and exercise_minutes < 15:
+        multiplier = Decimal("1.2")
+    else:
+        multiplier = Decimal("1.25")
+
+    return _round_nutrient(bmr * multiplier)
+
+
+def upsert_daily_lifestyle(
+    session_id: str, payload: DailyLifestyleUpsert
+) -> DailyLifestyleRecord:
+    """Create or update the single daily_lifestyle document for (session_id, date)."""
+    clean_sid = _require_valid_session(session_id)
+    db = _get_mongo_db()
+    date_str = payload.date.isoformat()
+    now_iso = _now_utc_iso()
+
+    set_fields = payload.model_dump(mode="json")
+    set_fields["date"] = date_str
+    set_fields["updated_at"] = now_iso
+
+    doc = db["daily_lifestyle"].find_one_and_update(
+        {"session_id": clean_sid, "date": date_str},
+        {
+            "$set": set_fields,
+            "$setOnInsert": {
+                "record_id": str(uuid.uuid4()),
+                "session_id": clean_sid,
+                "created_at": now_iso,
+            },
+            "$inc": {"revision": 1},
+        },
+        upsert=True,
+        return_document=ReturnDocument.AFTER,
+    )
+    clean = {k: v for k, v in doc.items() if k not in ("_id", "session_id")}
+    return DailyLifestyleRecord.model_validate(clean)
+
+
+def get_daily_lifestyle(
+    session_id: str, target_date: date
+) -> Optional[DailyLifestyleRecord]:
+    """Retrieve the persisted daily_lifestyle record for (session_id, target_date)."""
+    clean_sid = _require_valid_session(session_id)
+    db = _get_mongo_db()
+    doc = db["daily_lifestyle"].find_one(
+        {"session_id": clean_sid, "date": target_date.isoformat()}
+    )
+    if doc is None:
+        return None
+    clean = {k: v for k, v in doc.items() if k not in ("_id", "session_id")}
+    return DailyLifestyleRecord.model_validate(clean)
+
+
+def save_simulation_snapshot(
+    session_id: str,
+    target_date: date,
+    lifestyle_input: LifestyleInput,
+    engine_result: EngineResult,
+    ai_source: str,
+) -> Dict[str, Any]:
+    """Persist a confirmed actual-lifestyle simulation snapshot in simulation_history."""
+    clean_sid = _require_valid_session(session_id)
+    db = _get_mongo_db()
+    snapshot_id = str(uuid.uuid4())
+    now_iso = _now_utc_iso()
+
+    doc: Dict[str, Any] = {
+        "snapshot_id": snapshot_id,
+        "session_id": clean_sid,
+        "date": target_date.isoformat(),
+        "overall_score": engine_result.overall_score,
+        "organs": {
+            organ: impact.model_dump(mode="json")
+            for organ, impact in engine_result.organs.items()
+        },
+        "lifestyle_input": lifestyle_input.model_dump(mode="json"),
+        "nutrition_summary": (
+            engine_result.nutrition_summary.model_dump(mode="json")
+            if engine_result.nutrition_summary
+            else None
+        ),
+        "nutrition_assessment": (
+            engine_result.nutrition_assessment.model_dump(mode="json")
+            if engine_result.nutrition_assessment
+            else None
+        ),
+        "ai_source": ai_source,
+        "created_at": now_iso,
+    }
+    db["simulation_history"].insert_one(doc)
+    return {k: v for k, v in doc.items() if k != "_id" and k != "session_id"}
+
+
+def list_simulation_history(
+    session_id: str, target_date: Optional[date] = None
+) -> List[Dict[str, Any]]:
+    """List saved actual-lifestyle simulation snapshots for a session."""
+    clean_sid = _require_valid_session(session_id)
+    db = _get_mongo_db()
+    query: Dict[str, Any] = {"session_id": clean_sid}
+    if target_date is not None:
+        query["date"] = target_date.isoformat()
+    cursor = db["simulation_history"].find(query).sort("created_at", DESCENDING).limit(50)
+    return [
+        {k: v for k, v in doc.items() if k not in ("_id", "session_id")}
+        for doc in cursor
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -1231,15 +1458,19 @@ def aggregate_daily_nutrition(
     session_id: str,
     target_date: date,
 ) -> DailyNutritionSummary:
-    """Aggregate confirmed daily and meal-wise nutrition for a session and local date."""
-    with _STORAGE_LOCK:
-        bucket = _get_valid_session_locked(session_id)
-        day_entries = [
-            entry
-            for entry in bucket.entries.values()
-            if entry.consumption_date == target_date
-        ]
-        day_complete = target_date.isoformat() in bucket.completed_dates
+    """Aggregate confirmed daily and meal-wise nutrition from food_logs in MongoDB."""
+    clean_sid = _require_valid_session(session_id)
+    db = _get_mongo_db()
+    date_str = target_date.isoformat()
+
+    # Use MongoDB aggregation pipeline to gather confirmed entries for session & local date
+    pipeline = [
+        {"$match": {"session_id": clean_sid, "consumption_date": date_str}},
+        {"$sort": {"created_at": ASCENDING}},
+    ]
+    day_docs = list(db["food_logs"].aggregate(pipeline))
+    day_entries = [_doc_to_food_entry(doc) for doc in day_docs]
+    day_complete = is_day_marked_complete(clean_sid, target_date)
 
     totals, coverage = _aggregate_entry_group(day_entries)
 
@@ -1269,6 +1500,23 @@ def aggregate_daily_nutrition(
     elif contains_estimates or any(not cov.complete for cov in coverage.values()):
         warnings.append("Some nutritional values are estimated or unavailable.")
 
+    # Optional energy expenditure & energy balance from user profile + daily lifestyle
+    estimated_expenditure: Optional[float] = None
+    estimated_balance: Optional[float] = None
+    profile = get_user_energy_profile(clean_sid)
+    if profile is not None:
+        lifestyle_rec = get_daily_lifestyle(clean_sid, target_date)
+        ex_min = lifestyle_rec.exercise_minutes if lifestyle_rec else 0
+        sit_hrs = lifestyle_rec.sitting_hours if lifestyle_rec else None
+        estimated_expenditure = estimate_daily_energy_expenditure(
+            profile, exercise_minutes=ex_min, sitting_hours=sit_hrs
+        )
+        if totals.calories_kcal is not None:
+            balance_dec = Decimal(str(totals.calories_kcal)) - Decimal(str(estimated_expenditure))
+            estimated_balance = float(
+                balance_dec.quantize(_NUTRIENT_QUANTIZE, rounding=ROUND_HALF_UP)
+            )
+
     return DailyNutritionSummary(
         date=target_date,
         entry_count=len(day_entries),
@@ -1279,6 +1527,8 @@ def aggregate_daily_nutrition(
         label_derived_entry_count=label_count,
         day_complete=day_complete,
         contains_estimates=contains_estimates,
+        estimated_energy_expenditure_kcal=estimated_expenditure,
+        estimated_energy_balance_kcal=estimated_balance,
         warnings=warnings,
     )
 

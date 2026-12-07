@@ -408,7 +408,62 @@ class DailyNutritionSummary(BaseModel):
     label_derived_entry_count: int = Field(..., ge=0)
     day_complete: bool
     contains_estimates: bool
+    estimated_energy_expenditure_kcal: Optional[float] = None
+    estimated_energy_balance_kcal: Optional[float] = None
     warnings: List[str] = Field(default_factory=list)
+
+
+SleepQuality = Literal["poor", "fair", "good", "excellent"]
+BiologicalSex = Literal["male", "female"]
+
+
+class UserEnergyProfile(BaseModel):
+    """Optional adult profile used for illustrative energy expenditure estimates."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    weight_kg: float = Field(..., ge=20.0, le=300.0)
+    height_cm: float = Field(..., ge=80.0, le=250.0)
+    age_years: int = Field(..., ge=13, le=120)
+    biological_sex: BiologicalSex
+
+
+class DailyLifestyleUpsert(BaseModel):
+    """Daily lifestyle record persisted once per session and local date."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    date: date
+    sleep_hours: float = Field(..., ge=0.0, le=24.0)
+    sleep_quality: Optional[SleepQuality] = None
+    water_intake_liters: Optional[float] = Field(default=None, ge=0.0, le=10.0)
+    exercise_minutes: int = Field(..., ge=0, le=1440)
+    stress_level: FrequencyLevel
+    sitting_hours: Optional[float] = Field(default=None, ge=0.0, le=24.0)
+    screen_time_hours: Optional[float] = Field(default=None, ge=0.0, le=24.0)
+    smoking: Optional[bool] = None
+    alcohol_consumption: Optional[AlcoholLevel] = None
+
+
+class DailyLifestyleRecord(BaseModel):
+    """Persisted daily lifestyle document from daily_lifestyle collection."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    record_id: str
+    date: date
+    sleep_hours: float
+    sleep_quality: Optional[SleepQuality] = None
+    water_intake_liters: Optional[float] = None
+    exercise_minutes: int
+    stress_level: FrequencyLevel
+    sitting_hours: Optional[float] = None
+    screen_time_hours: Optional[float] = None
+    smoking: Optional[bool] = None
+    alcohol_consumption: Optional[AlcoholLevel] = None
+    created_at: str
+    updated_at: str
+    revision: int = Field(..., ge=1)
 
 
 class SimulationNutritionSummary(BaseModel):
@@ -494,6 +549,20 @@ class LifestyleInput(BaseModel):
     nutrition_date: Optional[date] = Field(
         default=None,
         description="Optional local consumption date (YYYY-MM-DD) for confirmed food log lookup.",
+    )
+    sleep_quality: Optional[SleepQuality] = Field(
+        default=None,
+        description="Optional self-reported sleep quality (poor, fair, good, excellent).",
+    )
+    sitting_hours: Optional[float] = Field(
+        default=None,
+        ge=0.0,
+        le=24.0,
+        description="Optional self-reported daily sitting duration in hours (0-24).",
+    )
+    is_what_if: bool = Field(
+        default=False,
+        description="When true, runs a hypothetical simulation without saving to simulation_history.",
     )
 
 

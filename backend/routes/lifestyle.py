@@ -8,6 +8,8 @@ from fastapi import APIRouter, File, Header, HTTPException, Query, UploadFile, s
 from fastapi.responses import JSONResponse
 
 from schemas.lifestyle import (
+    DailyLifestyleRecord,
+    DailyLifestyleUpsert,
     DailyNutritionSummary,
     FoodEntry,
     FoodEntryCreate,
@@ -22,6 +24,7 @@ from schemas.lifestyle import (
     OrganId,
     OrganImpact,
     PackageScanResponse,
+    UserEnergyProfile,
 )
 from services.gemini_service import (
     ImageValidationError,
@@ -40,11 +43,17 @@ from services.health_engine import (
     create_food_entry,
     create_nutrition_session,
     delete_food_entry,
+    get_daily_lifestyle,
     get_food_entry,
+    get_user_energy_profile,
     list_food_entries,
+    list_simulation_history,
     register_scan_draft,
+    save_simulation_snapshot,
     set_day_completion_status,
     update_food_entry,
+    upsert_daily_lifestyle,
+    upsert_user_energy_profile,
 )
 
 logger = logging.getLogger("bodyverse.routes.lifestyle")
@@ -115,6 +124,15 @@ def analyze_lifestyle_endpoint(
             base_impact = engine_result.organs[organ_id]
             merged_organs[organ_id] = base_impact.model_copy(
                 update={"explanation": organ_explanations_map[organ_id]}
+            )
+
+        if x_session_id and x_session_id.strip() and not payload.is_what_if:
+            save_simulation_snapshot(
+                session_id=x_session_id.strip(),
+                target_date=payload.nutrition_date or date.today(),
+                lifestyle_input=payload,
+                engine_result=engine_result,
+                ai_source=ai_source,
             )
 
         return LifestyleAnalysis(
@@ -416,6 +434,91 @@ def set_daily_complete_endpoint(
             "date": consumption_date.isoformat(),
             "day_complete": complete,
         }
+    except FoodLogError as exc:
+        raise _handle_food_log_error(exc)
+
+
+@lifestyle_router.put(
+    "/daily",
+    response_model=DailyLifestyleRecord,
+    status_code=status.HTTP_200_OK,
+    summary="Save or update the single daily lifestyle record for a date",
+)
+def upsert_daily_lifestyle_endpoint(
+    payload: DailyLifestyleUpsert,
+    x_session_id: Optional[str] = Header(default=None, alias="X-Session-Id"),
+) -> DailyLifestyleRecord:
+    """Create or update the single daily_lifestyle document for session and date."""
+    try:
+        return upsert_daily_lifestyle(session_id=x_session_id or "", payload=payload)
+    except FoodLogError as exc:
+        raise _handle_food_log_error(exc)
+
+
+@lifestyle_router.get(
+    "/daily",
+    response_model=Optional[DailyLifestyleRecord],
+    status_code=status.HTTP_200_OK,
+    summary="Get the persisted daily lifestyle record for a date",
+)
+def get_daily_lifestyle_endpoint(
+    target_date: date = Query(..., alias="date"),
+    x_session_id: Optional[str] = Header(default=None, alias="X-Session-Id"),
+) -> Optional[DailyLifestyleRecord]:
+    """Retrieve the persisted daily_lifestyle record for session and local date."""
+    try:
+        return get_daily_lifestyle(session_id=x_session_id or "", target_date=target_date)
+    except FoodLogError as exc:
+        raise _handle_food_log_error(exc)
+
+
+@lifestyle_router.get(
+    "/history",
+    status_code=status.HTTP_200_OK,
+    summary="Get saved actual-lifestyle simulation snapshots",
+)
+def list_simulation_history_endpoint(
+    target_date: Optional[date] = Query(default=None, alias="date"),
+    x_session_id: Optional[str] = Header(default=None, alias="X-Session-Id"),
+) -> List[Dict[str, object]]:
+    """List confirmed simulation_history snapshots (excluding What-If simulations)."""
+    try:
+        return list_simulation_history(
+            session_id=x_session_id or "", target_date=target_date
+        )
+    except FoodLogError as exc:
+        raise _handle_food_log_error(exc)
+
+
+@nutrition_router.put(
+    "/profile",
+    response_model=UserEnergyProfile,
+    status_code=status.HTTP_200_OK,
+    summary="Save user profile for estimated energy expenditure",
+)
+def upsert_energy_profile_endpoint(
+    payload: UserEnergyProfile,
+    x_session_id: Optional[str] = Header(default=None, alias="X-Session-Id"),
+) -> UserEnergyProfile:
+    """Persist optional adult profile used for energy expenditure & balance."""
+    try:
+        return upsert_user_energy_profile(session_id=x_session_id or "", profile=payload)
+    except FoodLogError as exc:
+        raise _handle_food_log_error(exc)
+
+
+@nutrition_router.get(
+    "/profile",
+    response_model=Optional[UserEnergyProfile],
+    status_code=status.HTTP_200_OK,
+    summary="Get user profile for estimated energy expenditure",
+)
+def get_energy_profile_endpoint(
+    x_session_id: Optional[str] = Header(default=None, alias="X-Session-Id"),
+) -> Optional[UserEnergyProfile]:
+    """Retrieve optional adult profile for energy expenditure & balance."""
+    try:
+        return get_user_energy_profile(session_id=x_session_id or "")
     except FoodLogError as exc:
         raise _handle_food_log_error(exc)
 
