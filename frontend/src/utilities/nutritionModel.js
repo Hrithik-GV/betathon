@@ -234,6 +234,8 @@ export function mapBackendDailySummaryToUi(summary) {
       containsEstimates: false,
       estimatedEntryCount: 0,
       labelDerivedEntryCount: 0,
+      estimatedEnergyExpenditureKcal: summary?.estimated_energy_expenditure_kcal ?? null,
+      estimatedEnergyBalanceKcal: null,
       warnings: Array.isArray(summary?.warnings) ? summary.warnings : [],
       meals: summary?.meals || null,
     };
@@ -260,6 +262,8 @@ export function mapBackendDailySummaryToUi(summary) {
     containsEstimates: Boolean(summary.contains_estimates),
     estimatedEntryCount: summary.estimated_entry_count || 0,
     labelDerivedEntryCount: summary.label_derived_entry_count || 0,
+    estimatedEnergyExpenditureKcal: summary.estimated_energy_expenditure_kcal ?? null,
+    estimatedEnergyBalanceKcal: summary.estimated_energy_balance_kcal ?? null,
     warnings: Array.isArray(summary.warnings) ? summary.warnings : [],
     meals: summary.meals || null,
   };

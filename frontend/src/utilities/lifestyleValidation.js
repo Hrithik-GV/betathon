@@ -8,6 +8,7 @@ export const LIFESTYLE_BOUNDS = {
   water_intake_liters: { min: 0, max: 10, isInteger: false, label: 'Daily water intake', unit: 'L' },
   exercise_minutes: { min: 0, max: 1440, isInteger: true, label: 'Physical activity', unit: 'min' },
   screen_time_hours: { min: 0, max: 24, isInteger: false, label: 'Screen time', unit: 'hrs' },
+  sitting_hours: { min: 0, max: 24, isInteger: false, label: 'Sitting duration', unit: 'hrs' },
 };
 
 const VALID_STRESS = new Set(STRESS_LEVEL_OPTIONS.map((o) => o.value));
@@ -90,6 +91,13 @@ export function buildApiPayload(inputs, { nutritionDate = null } = {}) {
   if (nutritionDate) {
     payload.nutrition_date = String(nutritionDate);
   }
+  if (inputs.sleep_quality) {
+    payload.sleep_quality = String(inputs.sleep_quality);
+  }
+  if (inputs.sitting_hours !== undefined && inputs.sitting_hours !== null) {
+    payload.sitting_hours = Number(inputs.sitting_hours);
+  }
+  payload.is_what_if = Boolean(inputs.is_what_if);
 
   return payload;
 }

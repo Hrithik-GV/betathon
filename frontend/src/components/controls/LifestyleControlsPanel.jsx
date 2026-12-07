@@ -1,10 +1,13 @@
-import { AlertCircle, ArrowRight, Loader2, RotateCcw } from 'lucide-react';
+import { AlertCircle, ArrowRight, BookmarkCheck, Loader2, RotateCcw } from 'lucide-react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLifestyle } from '../../hooks/useLifestyle';
 import { useNutrition } from '../../hooks/useNutrition';
+import { saveDailyLifestyle } from '../../services/nutritionService';
 import {
   ALCOHOL_OPTIONS,
   HABIT_PRESETS,
+  SLEEP_QUALITY_OPTIONS,
   SLIDER_CONTROLS,
   SMOKING_OPTIONS,
   STRESS_LEVEL_OPTIONS,
@@ -35,9 +38,35 @@ export function LifestyleControlsPanel() {
     clearAnalysisError,
   } = useLifestyle();
 
-  const { entries, totals } = useNutrition();
+  const { entries, totals, selectedDate } = useNutrition();
+  const [isSavingDaily, setIsSavingDaily] = useState(false);
+  const [dailySaveNotice, setDailySaveNotice] = useState(null);
 
   const sliderByKey = Object.fromEntries(SLIDER_CONTROLS.map((c) => [c.key, c]));
+
+  const handleSaveDailyRecord = async () => {
+    setIsSavingDaily(true);
+    setDailySaveNotice(null);
+    try {
+      const saved = await saveDailyLifestyle({
+        date: selectedDate,
+        sleep_hours: Number(habits.sleep_hours),
+        sleep_quality: habits.sleep_quality || 'good',
+        water_intake_liters: Number(habits.water_intake_liters),
+        exercise_minutes: Math.round(Number(habits.exercise_minutes)),
+        stress_level: String(habits.stress_level),
+        sitting_hours: Number(habits.sitting_hours ?? 6),
+        screen_time_hours: Number(habits.screen_time_hours),
+        smoking: Boolean(habits.smoking),
+        alcohol_consumption: String(habits.alcohol_consumption),
+      });
+      setDailySaveNotice(`Saved for ${saved.date} (rev ${saved.revision})`);
+    } catch (err) {
+      setDailySaveNotice(err?.message || 'Unable to save daily lifestyle record.');
+    } finally {
+      setIsSavingDaily(false);
+    }
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -123,6 +152,16 @@ export function LifestyleControlsPanel() {
             onNumericBlur={commitNumericDraft}
           />
 
+          <SelectField
+            id="habit-sleep-quality"
+            index="01B"
+            label="Sleep Quality"
+            options={SLEEP_QUALITY_OPTIONS}
+            value={habits.sleep_quality || 'good'}
+            disabled={isAnalyzing}
+            onChange={(val) => updateHabit('sleep_quality', val)}
+          />
+
           <HabitSlider
             control={sliderByKey.water_intake_liters}
             value={habits.water_intake_liters}
@@ -166,6 +205,19 @@ export function LifestyleControlsPanel() {
             onNumericInput={updateNumericDraft}
             onNumericBlur={commitNumericDraft}
           />
+
+          {sliderByKey.sitting_hours && (
+            <HabitSlider
+              control={sliderByKey.sitting_hours}
+              value={habits.sitting_hours ?? 6}
+              draftValue={draftNumbers.sitting_hours}
+              error={validation.fieldErrors.sitting_hours}
+              disabled={isAnalyzing}
+              onSliderChange={updateHabit}
+              onNumericInput={updateNumericDraft}
+              onNumericBlur={commitNumericDraft}
+            />
+          )}
 
           <SegmentedField
             id="habit-smoking"
@@ -267,6 +319,17 @@ export function LifestyleControlsPanel() {
 
         {/* Action Footer */}
         <div className="border-t border-[#202420]/15 bg-[#E7E5DF]/50 px-4 py-3.5">
+          <label className="mb-2.5 flex cursor-pointer items-center gap-2 text-[11px] text-[#202420]">
+            <input
+              type="checkbox"
+              checked={Boolean(habits.is_what_if)}
+              disabled={isAnalyzing}
+              onChange={(e) => updateHabit('is_what_if', e.target.checked)}
+              className="h-3.5 w-3.5 accent-[#48634D]"
+            />
+            <span>What-If Simulation (hypothetical — not saved to history)</span>
+          </label>
+
           <div className="flex items-center gap-2">
             <button
               type="submit"
@@ -275,6 +338,17 @@ export function LifestyleControlsPanel() {
             >
               {isAnalyzing && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
               <span>{isAnalyzing ? 'Analyzing Lifestyle…' : 'Analyze Lifestyle'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={!validation.isValid || isAnalyzing || isSavingDaily}
+              onClick={handleSaveDailyRecord}
+              className="inline-flex items-center justify-center gap-1.5 border border-[#48634D]/50 bg-[#F5F3ED] px-2.5 py-2 text-xs font-medium text-[#48634D] transition-colors hover:border-[#48634D] hover:bg-[#48634D] hover:text-[#F5F3ED] disabled:cursor-not-allowed disabled:opacity-50"
+              title="Persist daily lifestyle record in MongoDB"
+            >
+              <BookmarkCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{isSavingDaily ? 'Saving…' : 'Save Day'}</span>
             </button>
 
             <button
@@ -288,6 +362,9 @@ export function LifestyleControlsPanel() {
               <span>Reset</span>
             </button>
           </div>
+          {dailySaveNotice && (
+            <p className="mt-1.5 font-mono text-[10px] text-[#48634D]">{dailySaveNotice}</p>
+          )}
           <p className="mt-2 text-[10px] leading-snug text-[#595E59]">
             {isAnalyzing
               ? 'Submitting validated inputs to FastAPI endpoint…'

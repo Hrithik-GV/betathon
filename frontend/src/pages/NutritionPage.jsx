@@ -10,11 +10,12 @@ import {
   RefreshCw,
   Trash2,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FoodLogSection } from '../components/nutrition/FoodLogSection';
 import { NutritionScanPanel } from '../components/nutrition/NutritionScanPanel';
 import { NutritionSummaryGrid } from '../components/nutrition/NutritionSummaryGrid';
 import { useNutrition } from '../hooks/useNutrition';
+import { fetchEnergyProfile, saveEnergyProfile } from '../services/nutritionService';
 import { getTodayDateKey, shiftDateKey } from '../utilities/nutritionModel';
 
 export function NutritionPage() {
@@ -42,8 +43,27 @@ export function NutritionPage() {
   } = useNutrition();
 
   const [confirmClear, setConfirmClear] = useState(false);
+  const [energyProfile, setEnergyProfile] = useState(null);
   const todayKey = getTodayDateKey();
   const isToday = selectedDate === todayKey;
+
+  useEffect(() => {
+    let active = true;
+    fetchEnergyProfile()
+      .then((profile) => {
+        if (active && profile) setEnergyProfile(profile);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSaveProfile = async (profile) => {
+    const saved = await saveEnergyProfile(profile);
+    setEnergyProfile(saved);
+    await refreshDayData();
+  };
 
   return (
     <div className="space-y-6">
@@ -269,6 +289,8 @@ export function NutritionPage() {
         dailySummary={dailySummary}
         entryCount={entries.length}
         selectedDate={selectedDate}
+        energyProfile={energyProfile}
+        onSaveProfile={handleSaveProfile}
       />
 
       {/* Categorized Daily Food Log */}

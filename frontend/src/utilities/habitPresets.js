@@ -1,11 +1,14 @@
 export const DEFAULT_LIFESTYLE_INPUTS = {
   sleep_hours: 7.5,
+  sleep_quality: 'good',
   water_intake_liters: 2.2,
   exercise_minutes: 45,
   stress_level: 'low',
+  sitting_hours: 6.0,
   screen_time_hours: 5.5,
   smoking: false,
   alcohol_consumption: 'none',
+  is_what_if: false,
 };
 
 export const SLIDER_CONTROLS = [
@@ -62,6 +65,26 @@ export const SLIDER_CONTROLS = [
     optimalRange: [0, 6],
     caption: 'Daily work and recreational screen exposure in hours (0–24 hours).',
   },
+  {
+    key: 'sitting_hours',
+    index: '06',
+    label: 'Sitting Duration',
+    unit: 'hrs',
+    min: 0,
+    max: 24,
+    sliderMin: 0,
+    sliderMax: 16,
+    step: 0.5,
+    optimalRange: [0, 8],
+    caption: 'Daily sedentary sitting time in hours (0–24 hours).',
+  },
+];
+
+export const SLEEP_QUALITY_OPTIONS = [
+  { value: 'poor', label: 'Poor', note: 'Fragmented or unrefreshing rest.' },
+  { value: 'fair', label: 'Fair', note: 'Inconsistent or light sleep.' },
+  { value: 'good', label: 'Good', note: 'Steady, mostly restful sleep.' },
+  { value: 'excellent', label: 'Excellent', note: 'Deep, restorative sleep.' },
 ];
 
 export const STRESS_LEVEL_OPTIONS = [

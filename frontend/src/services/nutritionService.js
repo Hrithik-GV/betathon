@@ -548,3 +548,80 @@ export async function updateDayCompletionStatus(dateKey, complete, { signal } = 
     throw wrapNormalizedError(error, 'Failed to update day completion status.');
   }
 }
+
+/**
+ * Fetches optional user energy profile (`GET /api/nutrition/profile`).
+ */
+export async function fetchEnergyProfile({ signal } = {}) {
+  try {
+    const response = await executeWithSession(
+      (sessionId) =>
+        apiClient.get('/api/nutrition/profile', {
+          headers: { 'X-Session-Id': sessionId },
+          signal,
+        }),
+      { signal }
+    );
+    return response.data || null;
+  } catch (error) {
+    throw wrapNormalizedError(error, 'Failed to load energy profile.');
+  }
+}
+
+/**
+ * Saves optional user energy profile (`PUT /api/nutrition/profile`).
+ */
+export async function saveEnergyProfile(profile, { signal } = {}) {
+  try {
+    const response = await executeWithSession(
+      (sessionId) =>
+        apiClient.put('/api/nutrition/profile', profile, {
+          headers: { 'X-Session-Id': sessionId },
+          signal,
+        }),
+      { signal }
+    );
+    return response.data;
+  } catch (error) {
+    throw wrapNormalizedError(error, 'Failed to save energy profile.');
+  }
+}
+
+/**
+ * Fetches persisted daily lifestyle record (`GET /api/lifestyle/daily?date=...`).
+ */
+export async function fetchDailyLifestyle(dateKey, { signal } = {}) {
+  try {
+    const response = await executeWithSession(
+      (sessionId) =>
+        apiClient.get('/api/lifestyle/daily', {
+          params: { date: dateKey },
+          headers: { 'X-Session-Id': sessionId },
+          signal,
+        }),
+      { signal }
+    );
+    return response.data || null;
+  } catch (error) {
+    throw wrapNormalizedError(error, 'Failed to load daily lifestyle record.');
+  }
+}
+
+/**
+ * Saves or updates daily lifestyle record (`PUT /api/lifestyle/daily`).
+ */
+export async function saveDailyLifestyle(payload, { signal } = {}) {
+  try {
+    const response = await executeWithSession(
+      (sessionId) =>
+        apiClient.put('/api/lifestyle/daily', payload, {
+          headers: { 'X-Session-Id': sessionId },
+          signal,
+        }),
+      { signal }
+    );
+    return response.data;
+  } catch (error) {
+    throw wrapNormalizedError(error, 'Failed to save daily lifestyle record.');
+  }
+}
