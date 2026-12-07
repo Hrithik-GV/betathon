@@ -61,7 +61,7 @@ export function OrgansPage() {
             03 / Anatomical Atlas · {sourceLabel}
           </div>
           <h1 className="mt-1 font-serif text-3xl font-normal text-[#202420]">
-            Organ Systems & Lifestyle Observations
+            Organ Atlas
           </h1>
         </div>
         <Link
@@ -256,6 +256,8 @@ export function OrgansPage() {
       </div>
 
       {/* Full Comparative Table */}
+      <details className="bv-details">
+        <summary>Compare all systems</summary>
       <section className="border border-[#202420]/15 bg-[#F5F3ED]">
         <div className="border-b border-[#202420]/15 px-6 py-3.5">
           <h2 className="font-serif text-xl font-normal text-[#202420]">
@@ -306,6 +308,7 @@ export function OrgansPage() {
           </table>
         </div>
       </section>
+      </details>
     </div>
   );
 }

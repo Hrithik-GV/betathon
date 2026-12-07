@@ -4,13 +4,13 @@ export function HabitSlider({
   draftValue,
   error,
   disabled,
+  baseline,
   onSliderChange,
   onNumericInput,
   onNumericBlur,
 }) {
   const {
     key,
-    index,
     label,
     unit,
     min,
@@ -60,7 +60,7 @@ export function HabitSlider({
           htmlFor={sliderId}
           className="flex items-baseline gap-2 text-xs font-medium text-[#202420]"
         >
-          <span className="font-mono text-[10px] text-[#7E827D]">{index}</span>
+
           <span>{label}</span>
         </label>
 
@@ -113,9 +113,15 @@ export function HabitSlider({
         />
       </div>
 
+      {baseline !== undefined && (
+        <p className="mt-1 text-[11px] text-[#595E59]">Current: <span className="font-medium text-[#202420]">{baseline}</span></p>
+      )}
+      <details className="bv-field-help">
+        <summary>About {label}</summary>
       <p id={descId} className="mt-1 text-[11px] leading-snug text-[#595E59]">
         {caption}
       </p>
+      </details>
 
       {error && (
         <p id={errorId} role="alert" className="mt-1 text-[11px] font-medium text-[#B84F38]">

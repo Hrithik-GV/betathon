@@ -61,6 +61,9 @@ export function NutritionSummaryGrid({
     { key: 'fibre_g', label: 'Dietary Fibre', decimals: 1, unit: 'g' },
     { key: 'sugar_g', label: 'Total Sugar', decimals: 1, unit: 'g' },
     { key: 'sodium_mg', label: 'Sodium', decimals: 0, unit: 'mg' },
+    { key: 'saturated_fat_g', label: 'Saturated Fat', decimals: 1, unit: 'g' },
+    { key: 'trans_fat_g', label: 'Trans Fat', decimals: 1, unit: 'g' },
+    { key: 'added_sugar_g', label: 'Added Sugar', decimals: 1, unit: 'g' },
   ];
 
   return (
@@ -152,6 +155,8 @@ export function NutritionSummaryGrid({
       </div>
 
       {/* Macro Energy Split + Secondary Nutrients */}
+      <details className="bv-details">
+        <summary>Nutritional details</summary>
       <div className="grid grid-cols-1 border-[#202420]/15 lg:grid-cols-12">
         <div className="border-b border-[#202420]/12 bg-[#E7E5DF]/35 px-5 py-3.5 lg:col-span-5 lg:border-b-0 lg:border-r">
           <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]">
@@ -213,7 +218,7 @@ export function NutritionSummaryGrid({
         </div>
 
         {/* Secondary Nutrients: Fibre, Sugar, Sodium */}
-        <div className="grid grid-cols-3 lg:col-span-7">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:col-span-7">
           {secondaryMetrics.map((metric, idx) => {
             const formatted = formatTotalMetric(
               totals[metric.key],
@@ -254,6 +259,7 @@ export function NutritionSummaryGrid({
         </div>
       </div>
 
+      </details>
       {/* Energy Expenditure & Energy Balance Strip */}
       <div className="border-t border-[#202420]/15 bg-[#E7E5DF]/25 px-5 py-3.5">
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -317,6 +323,13 @@ export function NutritionSummaryGrid({
           )}
         </div>
 
+        {energyProfile && (
+          <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-2 border-t border-[#202420]/12 pt-3 text-xs">
+            <div><dt className="text-[#595E59]">Age</dt><dd>{energyProfile.age_years ?? 'Not available'} years</dd></div>
+            <div><dt className="text-[#595E59]">Height</dt><dd>{energyProfile.height_cm ?? 'Not available'} cm</dd></div>
+            <div><dt className="text-[#595E59]">Weight</dt><dd>{energyProfile.weight_kg ?? 'Not available'} kg</dd></div>
+          </dl>
+        )}
         {showProfileForm && onSaveProfile && (
           <form onSubmit={handleProfileSubmit} className="mt-3 grid grid-cols-2 gap-2.5 border-t border-[#202420]/12 pt-3 sm:grid-cols-5">
             <label className="flex flex-col gap-1 text-[10px] font-semibold uppercase tracking-wider text-[#595E59]">

@@ -26,6 +26,7 @@ export function MealAnalysisReview({
   onConfirmItems,
   onCancel,
 }) {
+  const [showNutrientDetails, setShowNutrientDetails] = useState(false);
   const [items, setItems] = useState(() =>
     (analysisResult?.detected_items || []).map((item, idx) => ({
       ...item,
@@ -343,8 +344,11 @@ export function MealAnalysisReview({
                   )}
 
                   {/* 7 Nutritional Values (null = Not Available) */}
-                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-7">
-                    {NUMERIC_FIELDS.map((field) => (
+                  <button type="button" aria-expanded={showNutrientDetails} onClick={() => setShowNutrientDetails((value) => !value)} className="text-xs font-medium text-[#48634D] underline underline-offset-4">
+                      {showNutrientDetails ? 'Hide additional nutrients' : 'Show additional nutrients'}
+                    </button>
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {NUMERIC_FIELDS.filter((_, index) => showNutrientDetails || index < 4).map((field) => (
                       <div key={field.key}>
                         <label
                           htmlFor={`item-${field.key}-${idx}`}

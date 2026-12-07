@@ -71,10 +71,10 @@ export function NutritionPage() {
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#202420]/15 pb-4">
         <div>
           <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#595E59]">
-            02 / Nutrition Tracking Module
+            Daily food log
           </div>
           <h1 className="mt-1 font-serif text-3xl font-normal text-[#202420]">
-            Daily Nutrition Dashboard
+            Nutrition
           </h1>
         </div>
 
@@ -303,6 +303,8 @@ export function NutritionPage() {
       />
 
       {/* Educational Nutrient & Body-System Context */}
+      <details className="bv-details">
+        <summary>Nutrients and body systems</summary>
       <section
         aria-label="Educational Physiological Nutrient Reference"
         className="border border-[#202420]/15 bg-[#F5F3ED]"
@@ -360,6 +362,7 @@ export function NutritionPage() {
           A single meal does not determine organ health, nutritional deficiencies, or medical conditions. Completed multi-entry daily logs inform the backend simulation states shown on the 3D Human Twin.
         </div>
       </section>
+      </details>
     </div>
   );
 }

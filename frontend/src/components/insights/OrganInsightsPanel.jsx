@@ -72,7 +72,7 @@ export function OrganInsightsPanel() {
       <div className="flex items-center justify-between border-b border-[#202420]/15 px-4 py-3">
         <div>
           <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#595E59]">
-            02 / {selectedOrgan ? 'Organ Monograph' : 'Anatomical Overview'}
+            {selectedOrgan ? 'Selected organ' : 'Anatomy'}
           </div>
           <h2 className="mt-1 font-serif text-xl font-normal text-[#202420]">
             {selectedOrgan ? selectedOrgan.name : 'System Insights'}
@@ -184,12 +184,14 @@ export function OrganInsightsPanel() {
                     </span>
                   </div>
                   <h3 className="mt-1 font-serif text-2xl font-normal leading-tight text-[#202420]">
-                    Lifestyle Impact Overview
+                    Lifestyle summary
                   </h3>
                   <p className="mt-2 text-xs leading-relaxed text-[#202420]/85">
                     {analysis.summary}
                   </p>
 
+                  <details className="bv-details">
+                    <summary>Impact distribution</summary>
                   <div className="mt-4">
                     <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]">
                       Distribution Across 6 Organs
@@ -199,8 +201,11 @@ export function OrganInsightsPanel() {
                       total={analysis.organList.length}
                     />
                   </div>
+                  </details>
                 </div>
 
+                <details className="bv-details">
+                  <summary>Nutrition and system details</summary>
                 {/* Confirmed Nutrition Integration Snapshot */}
                 <div className="border-b border-[#202420]/15 bg-[#E7E5DF]/30 px-4 py-3">
                   <div className="flex items-center justify-between gap-2">
@@ -297,6 +302,7 @@ export function OrganInsightsPanel() {
                     })}
                   </div>
                 </div>
+                </details>
               </motion.div>
             ) : (
               <motion.div

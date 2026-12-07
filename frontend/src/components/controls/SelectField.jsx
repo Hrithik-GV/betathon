@@ -2,12 +2,12 @@ import { ChevronDown } from 'lucide-react';
 
 export function SelectField({
   id,
-  index,
   label,
   options,
   value,
   error,
   disabled,
+  baseline,
   onChange,
 }) {
   const selectId = `${id}-select`;
@@ -23,7 +23,7 @@ export function SelectField({
           htmlFor={selectId}
           className="flex items-baseline gap-2 text-xs font-medium text-[#202420]"
         >
-          <span className="font-mono text-[10px] text-[#7E827D]">{index}</span>
+
           <span>{label}</span>
         </label>
         <span
@@ -57,9 +57,15 @@ export function SelectField({
         />
       </div>
 
+      {baseline !== undefined && (
+        <p className="mt-1 text-[11px] text-[#595E59]">Current: <span className="font-medium text-[#202420]">{baseline}</span></p>
+      )}
+      <details className="bv-field-help">
+        <summary>About {label}</summary>
       <p id={descId} className="mt-1.5 text-[11px] leading-snug text-[#595E59]">
         {selectedOption.note}
       </p>
+      </details>
 
       {error && (
         <p id={errorId} role="alert" className="mt-1 text-[11px] font-medium text-[#B84F38]">

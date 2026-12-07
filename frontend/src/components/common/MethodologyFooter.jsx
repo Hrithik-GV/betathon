@@ -9,9 +9,7 @@ export function MethodologyFooter() {
             Interactive educational simulation exploring lifestyle-organ relationships. Not a clinical diagnostic tool.
           </span>
         </div>
-        <div className="font-mono text-[10px] uppercase tracking-wider text-[#7E827D]">
-          Specimen: /models/human-body.glb · Endpoint: POST /api/lifestyle/analyze
-        </div>
+
       </div>
     </footer>
   );

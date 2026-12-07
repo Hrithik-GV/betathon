@@ -187,8 +187,7 @@ function EditEntryRow({ item, isSaving, onSave, onCancel }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-            {PACKAGED_NUTRIENT_FIELDS.map((field) => (
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">{PACKAGED_NUTRIENT_FIELDS.slice(0, 4).map((field) => (
               <div key={field.key}>
                 <label
                   htmlFor={`edit-${field.key}-${item.entryId}`}
@@ -213,7 +212,36 @@ function EditEntryRow({ item, isSaving, onSave, onCancel }) {
                 />
               </div>
             ))}
-          </div>
+</div>
+              <details className="bv-details mt-3">
+  <summary>Additional nutrients</summary>
+  <div className="grid grid-cols-2 gap-2.5 p-3 sm:grid-cols-3">{PACKAGED_NUTRIENT_FIELDS.slice(4).map((field) => (
+              <div key={field.key}>
+                <label
+                  htmlFor={`edit-${field.key}-${item.entryId}`}
+                  className="block text-[10px] text-[#595E59]"
+                >
+                  {field.label} ({field.unit})
+                </label>
+                <input
+                  id={`edit-${field.key}-${item.entryId}`}
+                  type="number"
+                  min={0}
+                  step={field.step}
+                  disabled={isSaving}
+                  value={draft[field.key]}
+                  placeholder="Not Available"
+                  onChange={(e) => {
+                    setError(null);
+                    setNutrientsEdited(true);
+                    setDraft((prev) => ({ ...prev, [field.key]: e.target.value }));
+                  }}
+                  className="bv-number-input mt-0.5 w-full border border-[#202420]/25 bg-[#F5F3ED] px-2 py-1 tabular-nums text-xs text-[#202420] placeholder:text-[9px] placeholder:text-[#7E827D]"
+                />
+              </div>
+            ))}
+  </div>
+              </details>
 
           {!nutrientsEdited &&
             item.nutritionBasis &&
@@ -277,7 +305,7 @@ export function FoodLogSection({
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#202420]/15 px-5 py-3.5">
         <div>
           <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#595E59]">
-            Categorized Intake Ledger
+            Daily intake
           </div>
           <h2 className="mt-1 font-serif text-2xl font-normal text-[#202420]">
             Daily Food Log
@@ -334,7 +362,7 @@ export function FoodLogSection({
                         <th className="px-3 py-1.5">Logged</th>
                         <th className="px-3 py-1.5">Calories</th>
                         <th className="px-3 py-1.5">P / C / F (g)</th>
-                        <th className="px-3 py-1.5">Fibre / Sugar / Na</th>
+                        <th className="px-3 py-1.5">Details</th>
                         <th className="py-1.5 pl-3 text-right">Actions</th>
                       </tr>
                     </thead>
@@ -398,9 +426,14 @@ export function FoodLogSection({
                             </td>
 
                             <td className="px-3 py-2.5 tabular-nums text-[#595E59]">
-                              {formatCellValue(item.fibre_g, 1, 'g')} ·{' '}
-                              {formatCellValue(item.sugar_g, 1, 'g')} ·{' '}
-                              {formatCellValue(item.sodium_mg, 0, 'mg')}
+                              <details className="bv-field-help">
+                                <summary>Nutrients</summary>
+                                <dl className="min-w-36 space-y-1 py-2">
+                                  {PACKAGED_NUTRIENT_FIELDS.slice(4).map((field) => (
+                                    <div key={field.key}><dt>{field.label}</dt><dd>{formatCellValue(item[field.key], field.decimals, field.unit)}</dd></div>
+                                  ))}
+                                </dl>
+                              </details>
                             </td>
 
                             <td className="py-2.5 pl-3 text-right">

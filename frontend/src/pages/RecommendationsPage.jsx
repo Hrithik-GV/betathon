@@ -63,6 +63,8 @@ export function RecommendationsPage() {
       </div>
 
       {/* Evaluated Input Snapshot */}
+      <details className="bv-details">
+        <summary>Lifestyle inputs used</summary>
       <section className="border border-[#202420]/15 bg-[#F5F3ED]">
         <div className="flex items-center justify-between border-b border-[#202420]/15 px-5 py-3">
           <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]">
@@ -114,6 +116,7 @@ export function RecommendationsPage() {
         )}
       </section>
 
+      </details>
       {analysis ? (
         <RecommendationsSection />
       ) : (

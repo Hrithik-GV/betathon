@@ -18,7 +18,7 @@ export function MethodologyPage() {
             05 / System Documentation & Scope
           </div>
           <h1 className="mt-1 font-serif text-3xl font-normal text-[#202420]">
-            Methodology & Architecture
+            Methodology
           </h1>
         </div>
         <Link
@@ -78,7 +78,9 @@ export function MethodologyPage() {
         </section>
 
         {/* Runtime System Status */}
-        <aside className="space-y-5 border border-[#202420]/15 bg-[#F5F3ED] p-6 lg:col-span-5">
+        <details className="bv-details self-start lg:col-span-5">
+<summary>Integration and anatomical systems</summary>
+<div className="space-y-5 p-5">
           <div>
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-serif text-2xl font-normal text-[#202420]">
@@ -147,7 +149,8 @@ export function MethodologyPage() {
               ))}
             </ul>
           </div>
-        </aside>
+        </div>
+</details>
       </div>
     </div>
   );
