@@ -100,19 +100,68 @@ function SpecimenGridBackdrop() {
   );
 }
 
-export function HumanViewport({ onInteractionChange }) {
-  const {
-    analysis,
-    isAnalyzing,
-    selectedOrgan,
-    selectedOrganId,
-    setSelectedOrganId,
-    clearSelectedOrgan,
-    cameraView,
-    setCameraView,
-    visualizationMode,
-    setVisualizationMode,
-  } = useLifestyle();
+export function HumanViewport({
+  onInteractionChange,
+  overrideAnalysis,
+  overrideIsAnalyzing,
+  titleLabel = 'Human Anatomical Twin',
+  figCode = 'FIG. 01',
+  compact = false,
+  syncedOrganId,
+  onSelectOrganExternal,
+} = {}) {
+  const ctx = useLifestyle();
+  const isStandalone = overrideAnalysis !== undefined;
+
+  const analysis = isStandalone ? overrideAnalysis : ctx.analysis;
+  const isAnalyzing = overrideIsAnalyzing !== undefined ? overrideIsAnalyzing : ctx.isAnalyzing;
+
+  const [localOrganId, setLocalOrganId] = useState(null);
+  const [localCameraView, setLocalCameraView] = useState('anterior');
+  const [localVizMode, setLocalVizMode] = useState('impact');
+
+  const selectedOrganId =
+    syncedOrganId !== undefined
+      ? syncedOrganId
+      : isStandalone
+        ? localOrganId
+        : ctx.selectedOrganId;
+  const cameraView = isStandalone ? localCameraView : ctx.cameraView;
+  const setCameraView = isStandalone ? setLocalCameraView : ctx.setCameraView;
+  const visualizationMode = isStandalone ? localVizMode : ctx.visualizationMode;
+  const setVisualizationMode = isStandalone ? setLocalVizMode : ctx.setVisualizationMode;
+
+  const selectedOrgan = useMemo(() => {
+    if (!selectedOrganId || !analysis?.organs) return null;
+    return analysis.organs[selectedOrganId] || null;
+  }, [analysis, selectedOrganId]);
+
+  const setSelectedOrganId = useCallback(
+    (organId, focusCamera = false) => {
+      if (onSelectOrganExternal) {
+        onSelectOrganExternal(organId);
+      }
+      if (isStandalone) {
+        setLocalOrganId(organId);
+        if (focusCamera && organId) setLocalCameraView('focused');
+      } else {
+        ctx.setSelectedOrganId(organId, focusCamera);
+      }
+    },
+    [ctx, isStandalone, onSelectOrganExternal]
+  );
+
+  const clearSelectedOrgan = useCallback(() => {
+    if (onSelectOrganExternal) {
+      onSelectOrganExternal(null);
+    }
+    if (isStandalone) {
+      setLocalOrganId(null);
+      setLocalCameraView('anterior');
+    } else {
+      ctx.clearSelectedOrgan();
+    }
+  }, [ctx, isStandalone, onSelectOrganExternal]);
 
   const isScreenFocused = useIsFocused();
   const [isAppActive, setIsAppActive] = useState(AppState.currentState === 'active');
@@ -262,13 +311,13 @@ export function HumanViewport({ onInteractionChange }) {
       <View style={styles.exhibitHeader}>
         <View style={styles.exhibitMeta}>
           <Text style={styles.figLabel}>
-            FIG. 01 / {selectedOrgan ? selectedOrgan.system.toUpperCase() : 'WHOLE-BODY OVERVIEW'}
+            {figCode} / {selectedOrgan ? selectedOrgan.system.toUpperCase() : 'WHOLE-BODY OVERVIEW'}
             {isAnalyzing ? ' / ANALYZING…' : ''}
           </Text>
 
           <View style={styles.titleRow}>
             <Text style={styles.exhibitTitle}>
-              {selectedOrgan ? selectedOrgan.fullName : 'Human Anatomical Twin'}
+              {selectedOrgan ? selectedOrgan.fullName : titleLabel}
             </Text>
             <Text style={[styles.exhibitStatus, { color: activeImpact.hex }]}>
               {activeImpact.shortLabel}
@@ -413,7 +462,7 @@ export function HumanViewport({ onInteractionChange }) {
 
       {/* Interactive 3D Specimen Canvas */}
       <View
-        style={styles.canvasWrap}
+        style={[styles.canvasWrap, compact && styles.canvasWrapCompact]}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
@@ -681,6 +730,9 @@ const styles = StyleSheet.create({
     position: 'relative',
     backgroundColor: COLORS.stone,
     overflow: 'hidden',
+  },
+  canvasWrapCompact: {
+    height: 320,
   },
   r3fCanvas: {
     flex: 1,

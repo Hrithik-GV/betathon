@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import { LifestyleContext } from '../hooks/useLifestyle';
+import { useNutrition } from '../hooks/useNutrition';
 import {
   checkBackendHealth,
   fetchBackendLifestyleAnalysis,
@@ -12,6 +14,7 @@ import {
 } from '../utils/lifestyleValidation';
 
 export function LifestyleProvider({ children }) {
+  const { selectedDate, nutritionRevision } = useNutrition();
   const [habits, setHabits] = useState(DEFAULT_LIFESTYLE_INPUTS);
   const [draftNumbers, setDraftNumbers] = useState({});
   const [activePresetId, setActivePresetId] = useState('baseline');
@@ -31,6 +34,7 @@ export function LifestyleProvider({ children }) {
   const activeControllerRef = useRef(null);
   const isAnalyzingRef = useRef(false);
   const lastSubmittedSignatureRef = useRef(null);
+  const lastSyncedNutritionRef = useRef({ date: selectedDate, revision: nutritionRevision });
 
   const validation = useMemo(
     () => validateLifestyleInputs(habits, draftNumbers),
@@ -85,7 +89,11 @@ export function LifestyleProvider({ children }) {
         return false;
       }
 
-      const signature = JSON.stringify(targetHabits);
+      const signature = JSON.stringify({
+        ...targetHabits,
+        selectedDate,
+        nutritionRevision,
+      });
 
       if (isAnalyzingRef.current && lastSubmittedSignatureRef.current === signature && !force) {
         return false;
@@ -114,6 +122,7 @@ export function LifestyleProvider({ children }) {
 
       try {
         const result = await fetchBackendLifestyleAnalysis(targetHabits, {
+          nutritionDate: selectedDate,
           signal: controller.signal,
         });
 
@@ -143,9 +152,10 @@ export function LifestyleProvider({ children }) {
         }
       }
     },
-    [analysisError, dataMode, hasPendingChanges]
+    [analysisError, dataMode, hasPendingChanges, nutritionRevision, selectedDate]
   );
 
+  // Initial health check & startup analysis
   useEffect(() => {
     let mounted = true;
     const healthController = new AbortController();
@@ -157,7 +167,10 @@ export function LifestyleProvider({ children }) {
       setBackendConnected(healthy);
 
       if (healthy) {
-        await executeBackendAnalysis(DEFAULT_LIFESTYLE_INPUTS, { force: true });
+        const ok = await executeBackendAnalysis(DEFAULT_LIFESTYLE_INPUTS, { force: true });
+        if (!ok && mounted) {
+          await executeDemoAnalysis(DEFAULT_LIFESTYLE_INPUTS, { immediate: true });
+        }
       } else {
         await executeDemoAnalysis(DEFAULT_LIFESTYLE_INPUTS, { immediate: true });
       }
@@ -171,6 +184,41 @@ export function LifestyleProvider({ children }) {
       activeControllerRef.current?.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Automatically re-run digital twin simulation when confirmed nutrition changes or log date switches
+  useEffect(() => {
+    const prev = lastSyncedNutritionRef.current;
+    if (prev.date === selectedDate && prev.revision === nutritionRevision) {
+      return;
+    }
+    lastSyncedNutritionRef.current = { date: selectedDate, revision: nutritionRevision };
+
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      if (backendConnected && validation.isValid) {
+        executeBackendAnalysis(habits, { force: true });
+      } else {
+        setHasPendingChanges(true);
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [backendConnected, executeBackendAnalysis, habits, nutritionRevision, selectedDate, validation.isValid]);
+
+  // Re-probe backend health when returning app to foreground
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        checkBackendHealth()
+          .then((healthy) => setBackendConnected(healthy))
+          .catch(() => {});
+      }
+    });
+    return () => sub.remove();
   }, []);
 
   const probeBackend = useCallback(async () => {

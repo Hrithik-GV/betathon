@@ -75,7 +75,43 @@ export function DashboardScreen({ navigation }) {
               <Text style={styles.navIndex}>01</Text>
               <View>
                 <Text style={styles.navLabel}>Habit Parameters</Text>
-                <Text style={styles.navSub}>Adjust 8 daily inputs & presets</Text>
+                <Text style={styles.navSub}>Adjust daily sliders, quality & save day</Text>
+              </View>
+            </View>
+            <ArrowRight size={15} color={COLORS.inkMuted} />
+          </Pressable>
+
+          <Pressable
+            onPress={() => navigation.navigate('WhatIf')}
+            style={({ pressed }) => [
+              styles.navRow,
+              styles.navDivider,
+              pressed && styles.navRowPressed,
+            ]}
+          >
+            <View style={styles.navRowLeft}>
+              <Text style={styles.navIndex}>02</Text>
+              <View>
+                <Text style={styles.navLabel}>What-If Simulator</Text>
+                <Text style={styles.navSub}>Compare hypothetical habits vs current twin</Text>
+              </View>
+            </View>
+            <ArrowRight size={15} color={COLORS.inkMuted} />
+          </Pressable>
+
+          <Pressable
+            onPress={() => navigation.navigate('Nutrition')}
+            style={({ pressed }) => [
+              styles.navRow,
+              styles.navDivider,
+              pressed && styles.navRowPressed,
+            ]}
+          >
+            <View style={styles.navRowLeft}>
+              <Text style={styles.navIndex}>03</Text>
+              <View>
+                <Text style={styles.navLabel}>Nutrition Tracker</Text>
+                <Text style={styles.navSub}>AI meal scanner, barcode label & macro log</Text>
               </View>
             </View>
             <ArrowRight size={15} color={COLORS.inkMuted} />
@@ -90,9 +126,9 @@ export function DashboardScreen({ navigation }) {
             ]}
           >
             <View style={styles.navRowLeft}>
-              <Text style={styles.navIndex}>02</Text>
+              <Text style={styles.navIndex}>04</Text>
               <View>
-                <Text style={styles.navLabel}>System Insights</Text>
+                <Text style={styles.navLabel}>Organ Atlas & Insights</Text>
                 <Text style={styles.navSub}>Organ monographs & voice narration</Text>
               </View>
             </View>
@@ -108,10 +144,28 @@ export function DashboardScreen({ navigation }) {
             ]}
           >
             <View style={styles.navRowLeft}>
-              <Text style={styles.navIndex}>03</Text>
+              <Text style={styles.navIndex}>05</Text>
               <View>
                 <Text style={styles.navLabel}>Lifestyle Recommendations</Text>
-                <Text style={styles.navSub}>Educational summary & daily guidance</Text>
+                <Text style={styles.navSub}>Action plan & input snapshot</Text>
+              </View>
+            </View>
+            <ArrowRight size={15} color={COLORS.inkMuted} />
+          </Pressable>
+
+          <Pressable
+            onPress={() => navigation.navigate('Methodology')}
+            style={({ pressed }) => [
+              styles.navRow,
+              styles.navDivider,
+              pressed && styles.navRowPressed,
+            ]}
+          >
+            <View style={styles.navRowLeft}>
+              <Text style={styles.navIndex}>06</Text>
+              <View>
+                <Text style={styles.navLabel}>Methodology & API Status</Text>
+                <Text style={styles.navSub}>Impact key, architecture & diagnostics</Text>
               </View>
             </View>
             <ArrowRight size={15} color={COLORS.inkMuted} />

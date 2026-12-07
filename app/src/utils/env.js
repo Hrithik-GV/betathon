@@ -40,10 +40,21 @@ function resolveApiBaseUrl() {
 export const ENV = {
   API_BASE_URL: resolveApiBaseUrl(),
   REQUEST_TIMEOUT_MS: 15000,
+  SCANNER_TIMEOUT_MS: 45000,
   HEALTH_CHECK_TIMEOUT_MS: 2000,
   ENDPOINTS: {
     ROOT: '/',
     HEALTH: '/api/health',
     ANALYZE: '/api/lifestyle/analyze',
+    LIFESTYLE_DAILY: '/api/lifestyle/daily',
+    LIFESTYLE_HISTORY: '/api/lifestyle/history',
+    NUTRITION_SESSION: '/api/nutrition/session',
+    SCAN_MEAL: '/api/nutrition/scan/meal',
+    SCAN_PACKAGE: '/api/nutrition/scan/package',
+    CALCULATE_PORTION: '/api/nutrition/calculate',
+    NUTRITION_ENTRIES: '/api/nutrition/entries',
+    NUTRITION_DAILY: '/api/nutrition/daily',
+    NUTRITION_DAILY_COMPLETE: '/api/nutrition/daily/complete',
+    NUTRITION_PROFILE: '/api/nutrition/profile',
   },
 };

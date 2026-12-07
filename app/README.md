@@ -1,6 +1,6 @@
 # BODYVERSE Mobile Application (`app/`)
 
-Native React Native + Expo mobile client for **BODYVERSE**, replicating the web application (`frontend/`) and connecting directly to the existing FastAPI backend (`backend/`).
+Native React Native + Expo mobile client for **BODYVERSE**, replicating the web application (`frontend/`) and connecting directly to the FastAPI backend (`backend/`).
 
 > **Educational Disclaimer:** BODYVERSE is an educational visualization tool and does not provide medical diagnoses or clinically validated health assessments.
 
@@ -10,7 +10,7 @@ Native React Native + Expo mobile client for **BODYVERSE**, replicating the web 
 
 - **Node.js** 20+ and **npm**
 - **Expo Go** (for quick mobile testing) or an **Android/iOS Development Build**
-- Running **BODYVERSE FastAPI Backend** (`backend/`)
+- Running **BODYVERSE FastAPI Backend** (`backend/` with `backend/requirements.txt` installed)
 
 ---
 
@@ -40,12 +40,13 @@ Copy-Item .env.example .env
    - **Android Emulator:** `http://10.0.2.2:8000` (auto-selected when unset on Android)
    - **iOS Simulator / Web:** `http://localhost:8000` (auto-selected when unset)
 
-> Never place `GEMINI_API_KEY` or other backend secrets in `app/.env`. All AI calls stay server-side in `backend/`.
+> Never place `GEMINI_API_KEY` or other backend secrets in `app/.env`. All AI & vision calls stay server-side in `backend/`.
 
-3. Start the FastAPI backend from `backend/`:
+3. Install Python dependencies and start the FastAPI backend from `backend/`:
 
 ```powershell
 cd ..\backend
+python -m pip install -r requirements.txt
 python -m uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 
@@ -58,7 +59,7 @@ python -m uvicorn main:app --host 0.0.0.0 --port 8000
 From `app/`:
 
 ```bash
-npx expo start
+npx expo start -c
 ```
 
 - Press **`a`** for Android emulator, **`i`** for iOS simulator, or scan the QR code with **Expo Go** on a physical device.
@@ -77,8 +78,8 @@ npx expo start
 
 ```text
 app/
-├── App.js                        # Font loading, SafeAreaProvider, LifestyleProvider, AppNavigator
-├── app.json                      # BODYVERSE metadata, com.bodyverse.app, icons/splash, plugins
+├── App.js                        # Font loading, SafeAreaProvider, NutritionProvider, LifestyleProvider, AppNavigator
+├── app.json                      # BODYVERSE metadata, com.bodyverse.app, EAS projectId, permissions, icons/splash
 ├── eas.json                      # EAS Build profiles (development, preview APK, production AAB)
 ├── metro.config.js               # Metro assetExts configured for .glb / .gltf / .bin
 ├── .env.example                  # Non-secret EXPO_PUBLIC_API_URL template
@@ -88,19 +89,20 @@ app/
 │   └── *.png                     # App icon, adaptive icons, splash screen, favicon
 └── src/
     ├── components/
-    │   ├── common/               # BrandMark, ImpactDistributionStrip, MethodologyFooter, SpinningIcon
+    │   ├── common/               # BrandMark, ImageUploader, ImpactDistributionStrip, MethodologyFooter, SpinningIcon
     │   ├── controls/             # LifestyleControlsPanel, HabitSlider, SegmentedField, SelectField
-    │   ├── insights/             # OrganInsightsPanel (Overview, Monograph, Voice Narration)
+    │   ├── insights/             # OrganInsightsPanel (Overview, Nutrition Snapshot, Monograph, Voice Narration)
     │   ├── layout/               # HeaderBar, ScreenLayout
+    │   ├── nutrition/            # NutritionScanPanel, MealAnalysisReview, PackagedLabelReview, ManualEntryPanel, FoodLogSection, NutritionSummaryGrid
     │   ├── recommendations/      # RecommendationsSection
     │   └── viewport/             # HumanViewport, HumanGlbModel, CameraRig, ModelErrorBoundary
-    ├── context/                  # LifestyleContext
-    ├── hooks/                    # useLifestyle, useHumanGlb, useVoiceNarration, useStepCounter
-    ├── navigation/               # AppNavigator (Bottom Tabs: Dashboard, Habits, Insights, Recommendations)
-    ├── screens/                  # DashboardScreen, HabitsScreen, InsightsScreen, RecommendationsScreen
-    ├── services/                 # apiClient, analysisService, mockAnalysisService (explicit offline demo)
+    ├── context/                  # NutritionContext, LifestyleContext
+    ├── hooks/                    # useNutrition, useLifestyle, useHumanGlb, useVoiceNarration, useStepCounter
+    ├── navigation/               # AppNavigator (Tabs: Studio, What-If, Nutrition, Habits, Insights + Recommendations, Methodology)
+    ├── screens/                  # DashboardScreen, WhatIfScreen, NutritionScreen, HabitsScreen, InsightsScreen, RecommendationsScreen, MethodologyScreen
+    ├── services/                 # apiClient, analysisService, nutritionService, mockAnalysisService
     ├── theme/                    # Editorial design tokens (colors, Manrope/Newsreader fonts, spacing)
-    └── utils/                    # env, habitPresets, lifestyleValidation, organModel, organMeshMapping, formatters, threeNativePolyfills
+    └── utils/                    # env, habitPresets, lifestyleValidation, imageValidation, nutritionModel, organModel, organMeshMapping, formatters, runtimePolyfills, threeNativePolyfills
 ```
 
 ---
@@ -115,13 +117,9 @@ app/
    ```bash
    npx eas-cli login
    ```
-2. Link the EAS project (first time only):
+2. Build the installable Android APK:
    ```bash
    cd app
-   npx eas-cli build:configure
-   ```
-3. Build the installable Android APK:
-   ```bash
    npx eas-cli build --platform android --profile preview
    ```
    EAS will prompt to generate an Android keystore on first build and output a download link for the `.apk`.

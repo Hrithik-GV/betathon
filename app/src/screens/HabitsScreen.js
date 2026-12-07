@@ -19,10 +19,10 @@ export function HabitsScreen({ navigation }) {
         </Pressable>
 
         <Pressable
-          onPress={() => navigation.navigate('Insights')}
+          onPress={() => navigation.navigate('Nutrition')}
           style={({ pressed }) => [styles.navBtn, pressed && styles.navBtnPressed]}
         >
-          <Text style={styles.navBtnText}>System Insights</Text>
+          <Text style={styles.navBtnText}>Nutrition Log</Text>
           <ArrowRight size={14} color={COLORS.ink} />
         </Pressable>
       </View>

@@ -40,7 +40,19 @@
         {
           "motionPermission": "Allow BODYVERSE to read step count to estimate daily physical activity minutes."
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow BODYVERSE to select meal or nutrition label photographs for analysis.",
+          "cameraPermission": "Allow BODYVERSE to use the camera to capture meal or nutrition label photographs."
+        }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "eb645c90-96a6-474c-a500-14195cdb24d0"
+      }
+    }
   }
 }

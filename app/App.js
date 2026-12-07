@@ -16,6 +16,7 @@ import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { LifestyleProvider } from './src/context/LifestyleContext';
+import { NutritionProvider } from './src/context/NutritionContext';
 import { AppNavigator } from './src/navigation/AppNavigator';
 import { COLORS } from './src/theme/tokens';
 
@@ -45,10 +46,12 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <LifestyleProvider>
-        <AppNavigator />
-        <StatusBar style="dark" />
-      </LifestyleProvider>
+      <NutritionProvider>
+        <LifestyleProvider>
+          <AppNavigator />
+          <StatusBar style="dark" />
+        </LifestyleProvider>
+      </NutritionProvider>
     </SafeAreaProvider>
   );
 }

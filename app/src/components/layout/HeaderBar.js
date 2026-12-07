@@ -12,6 +12,7 @@ export function HeaderBar() {
     dataMode,
     backendConnected,
     isAnalyzing,
+    hasPendingChanges,
     resetLifestyle,
     probeBackend,
   } = useLifestyle();
@@ -59,11 +60,14 @@ export function HeaderBar() {
         {analysis && overallMeta ? (
           <View style={styles.scoreWrap}>
             <View style={[styles.squareDot, { backgroundColor: overallMeta.hex }]} />
-            <Text style={styles.metaLabel}>LIFESTYLE SCORE</Text>
+            <Text style={styles.metaLabel}>SCORE</Text>
             <Text style={styles.scoreValue}>
               {analysis.overall_score}
               <Text style={styles.scoreDenom}>/100</Text>
             </Text>
+            {hasPendingChanges ? (
+              <Text style={styles.pendingTag}>· PENDING</Text>
+            ) : null}
           </View>
         ) : (
           <Text style={styles.metaLabel}>INITIALIZING…</Text>
@@ -193,6 +197,12 @@ const styles = StyleSheet.create({
   scoreDenom: {
     fontFamily: FONTS.sansRegular,
     color: COLORS.inkFaint,
+  },
+  pendingTag: {
+    fontFamily: FONTS.mono,
+    fontSize: 10,
+    color: COLORS.rust,
+    letterSpacing: 0.7,
   },
   sourceBtn: {
     flexDirection: 'row',

@@ -11,18 +11,18 @@ export function InsightsScreen({ navigation }) {
 
       <View style={styles.quickNavBar}>
         <Pressable
-          onPress={() => navigation.navigate('Dashboard')}
-          style={({ pressed }) => [styles.navBtn, pressed && styles.navBtnPressed]}
-        >
-          <Text style={styles.navBtnText}>View 3D Twin</Text>
-          <ArrowRight size={14} color={COLORS.ink} />
-        </Pressable>
-
-        <Pressable
           onPress={() => navigation.navigate('Recommendations')}
           style={({ pressed }) => [styles.navBtn, pressed && styles.navBtnPressed]}
         >
           <Text style={styles.navBtnText}>Recommendations</Text>
+          <ArrowRight size={14} color={COLORS.ink} />
+        </Pressable>
+
+        <Pressable
+          onPress={() => navigation.navigate('Methodology')}
+          style={({ pressed }) => [styles.navBtn, pressed && styles.navBtnPressed]}
+        >
+          <Text style={styles.navBtnText}>Methodology</Text>
           <ArrowRight size={14} color={COLORS.ink} />
         </Pressable>
       </View>

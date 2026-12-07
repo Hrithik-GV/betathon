@@ -1,6 +1,6 @@
 import {
   ALCOHOL_OPTIONS,
-  JUNK_FOOD_OPTIONS,
+  SLEEP_QUALITY_OPTIONS,
   STRESS_LEVEL_OPTIONS,
 } from './habitPresets.js';
 
@@ -9,11 +9,12 @@ export const LIFESTYLE_BOUNDS = {
   water_intake_liters: { min: 0, max: 10, isInteger: false, label: 'Daily water intake', unit: 'L' },
   exercise_minutes: { min: 0, max: 1440, isInteger: true, label: 'Physical activity', unit: 'min' },
   screen_time_hours: { min: 0, max: 24, isInteger: false, label: 'Screen time', unit: 'hrs' },
+  sitting_hours: { min: 0, max: 24, isInteger: false, label: 'Sitting duration', unit: 'hrs' },
 };
 
-const VALID_JUNK_FOOD = new Set(JUNK_FOOD_OPTIONS.map((o) => o.value));
 const VALID_STRESS = new Set(STRESS_LEVEL_OPTIONS.map((o) => o.value));
 const VALID_ALCOHOL = new Set(ALCOHOL_OPTIONS.map((o) => o.value));
+const VALID_SLEEP_QUALITY = new Set(SLEEP_QUALITY_OPTIONS.map((o) => o.value));
 
 export const STANDARD_ORGAN_IDS = ['brain', 'heart', 'lungs', 'liver', 'kidneys', 'stomach'];
 const VALID_STATES = new Set(['normal', 'warning', 'critical']);
@@ -21,7 +22,7 @@ const VALID_ANIMATIONS = new Set(['idle', 'pulse', 'intense_pulse']);
 const VALID_AI_SOURCES = new Set(['gemini', 'rule_based_fallback', 'demo_offline']);
 
 /**
- * Validates all 8 LifestyleInput fields against backend Pydantic constraints.
+ * Validates all user-facing lifestyle parameters against backend Pydantic constraints.
  */
 export function validateLifestyleInputs(rawInputs, draftNumbers = {}) {
   const fieldErrors = {};
@@ -54,8 +55,8 @@ export function validateLifestyleInputs(rawInputs, draftNumbers = {}) {
     }
   });
 
-  if (!VALID_JUNK_FOOD.has(rawInputs.junk_food_frequency)) {
-    fieldErrors.junk_food_frequency = 'Select low, moderate, or high.';
+  if (rawInputs.sleep_quality && !VALID_SLEEP_QUALITY.has(rawInputs.sleep_quality)) {
+    fieldErrors.sleep_quality = 'Select poor, fair, good, or excellent.';
   }
 
   if (!VALID_STRESS.has(rawInputs.stress_level)) {
@@ -78,20 +79,33 @@ export function validateLifestyleInputs(rawInputs, draftNumbers = {}) {
 }
 
 /**
- * Builds the strict 8-field LifestyleInput JSON payload expected by POST /api/lifestyle/analyze.
- * Backend Pydantic uses extra="forbid", so no extra keys are included.
+ * Builds the `LifestyleInput` JSON payload expected by `POST /api/lifestyle/analyze`.
+ * Passes `nutrition_date` (YYYY-MM-DD) so the backend reads confirmed nutrition entries
+ * from `X-Session-Id` along with sleep_quality, sitting_hours, and is_what_if.
  */
-export function buildApiPayload(inputs) {
-  return {
+export function buildApiPayload(inputs, { nutritionDate = null } = {}) {
+  const payload = {
     sleep_hours: Number(inputs.sleep_hours),
     water_intake_liters: Number(inputs.water_intake_liters),
     exercise_minutes: Math.round(Number(inputs.exercise_minutes)),
-    junk_food_frequency: String(inputs.junk_food_frequency),
     stress_level: String(inputs.stress_level),
     screen_time_hours: Number(inputs.screen_time_hours),
     smoking: Boolean(inputs.smoking),
     alcohol_consumption: String(inputs.alcohol_consumption),
   };
+
+  if (nutritionDate) {
+    payload.nutrition_date = String(nutritionDate);
+  }
+  if (inputs.sleep_quality) {
+    payload.sleep_quality = String(inputs.sleep_quality);
+  }
+  if (inputs.sitting_hours !== undefined && inputs.sitting_hours !== null) {
+    payload.sitting_hours = Number(inputs.sitting_hours);
+  }
+  payload.is_what_if = Boolean(inputs.is_what_if);
+
+  return payload;
 }
 
 /**

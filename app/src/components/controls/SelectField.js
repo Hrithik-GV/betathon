@@ -25,7 +25,14 @@ export function SelectField({
         <Text
           style={[
             styles.statusLabel,
-            { color: value === 'none' ? COLORS.forest : COLORS.rust },
+            {
+              color:
+                value === 'none' || value === 'good' || value === 'excellent'
+                  ? COLORS.forest
+                  : value === 'fair' || value === 'occasional'
+                    ? COLORS.goldText
+                    : COLORS.rust,
+            },
           ]}
         >
           {selectedOption.shortLabel || selectedOption.label}

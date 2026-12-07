@@ -1,11 +1,20 @@
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { NavigationContainer } from '@react-navigation/native';
-import { Activity, BookOpen, Box, SlidersHorizontal } from 'lucide-react-native';
+import {
+  Activity,
+  ArrowRightLeft,
+  Box,
+  SlidersHorizontal,
+  Utensils,
+} from 'lucide-react-native';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { DashboardScreen } from '../screens/DashboardScreen';
 import { HabitsScreen } from '../screens/HabitsScreen';
 import { InsightsScreen } from '../screens/InsightsScreen';
+import { MethodologyScreen } from '../screens/MethodologyScreen';
+import { NutritionScreen } from '../screens/NutritionScreen';
 import { RecommendationsScreen } from '../screens/RecommendationsScreen';
+import { WhatIfScreen } from '../screens/WhatIfScreen';
 import { COLORS, FONTS } from '../theme/tokens';
 
 const Tab = createBottomTabNavigator();
@@ -16,6 +25,19 @@ function TabIcon({ Icon, color, focused }) {
       {focused ? <View style={styles.activeRule} /> : null}
       <Icon size={18} color={color} strokeWidth={focused ? 2 : 1.6} />
     </View>
+  );
+}
+
+function renderTabLabel(title) {
+  return ({ color, focused }) => (
+    <Text
+      numberOfLines={1}
+      adjustsFontSizeToFit
+      minimumFontScale={0.8}
+      style={[styles.tabLabel, { color }, focused && styles.tabLabelActive]}
+    >
+      {title}
+    </Text>
   );
 }
 
@@ -40,16 +62,29 @@ export function AppNavigator() {
             tabBarIcon: ({ color, focused }) => (
               <TabIcon Icon={Box} color={color} focused={focused} />
             ),
-            tabBarLabel: ({ color, focused }) => (
-              <Text
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.85}
-                style={[styles.tabLabel, { color }, focused && styles.tabLabelActive]}
-              >
-                3D Twin
-              </Text>
+            tabBarLabel: renderTabLabel('Studio'),
+          }}
+        />
+
+        <Tab.Screen
+          name="WhatIf"
+          component={WhatIfScreen}
+          options={{
+            tabBarIcon: ({ color, focused }) => (
+              <TabIcon Icon={ArrowRightLeft} color={color} focused={focused} />
             ),
+            tabBarLabel: renderTabLabel('What-If'),
+          }}
+        />
+
+        <Tab.Screen
+          name="Nutrition"
+          component={NutritionScreen}
+          options={{
+            tabBarIcon: ({ color, focused }) => (
+              <TabIcon Icon={Utensils} color={color} focused={focused} />
+            ),
+            tabBarLabel: renderTabLabel('Nutrition'),
           }}
         />
 
@@ -60,16 +95,7 @@ export function AppNavigator() {
             tabBarIcon: ({ color, focused }) => (
               <TabIcon Icon={SlidersHorizontal} color={color} focused={focused} />
             ),
-            tabBarLabel: ({ color, focused }) => (
-              <Text
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.85}
-                style={[styles.tabLabel, { color }, focused && styles.tabLabelActive]}
-              >
-                Habits
-              </Text>
-            ),
+            tabBarLabel: renderTabLabel('Habits'),
           }}
         />
 
@@ -80,36 +106,24 @@ export function AppNavigator() {
             tabBarIcon: ({ color, focused }) => (
               <TabIcon Icon={Activity} color={color} focused={focused} />
             ),
-            tabBarLabel: ({ color, focused }) => (
-              <Text
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.85}
-                style={[styles.tabLabel, { color }, focused && styles.tabLabelActive]}
-              >
-                Insights
-              </Text>
-            ),
+            tabBarLabel: renderTabLabel('Insights'),
           }}
         />
 
+        {/* Secondary editorial routes navigable from Studio cards & quick-links */}
         <Tab.Screen
           name="Recommendations"
           component={RecommendationsScreen}
           options={{
-            tabBarIcon: ({ color, focused }) => (
-              <TabIcon Icon={BookOpen} color={color} focused={focused} />
-            ),
-            tabBarLabel: ({ color, focused }) => (
-              <Text
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.85}
-                style={[styles.tabLabel, { color }, focused && styles.tabLabelActive]}
-              >
-                Summary
-              </Text>
-            ),
+            tabBarItemStyle: { display: 'none' },
+          }}
+        />
+
+        <Tab.Screen
+          name="Methodology"
+          component={MethodologyScreen}
+          options={{
+            tabBarItemStyle: { display: 'none' },
           }}
         />
       </Tab.Navigator>
@@ -140,17 +154,18 @@ const styles = StyleSheet.create({
   activeRule: {
     position: 'absolute',
     top: -5,
-    width: 32,
+    width: 28,
     height: 2.5,
     backgroundColor: COLORS.forest,
   },
   tabLabel: {
     fontFamily: FONTS.sansMedium,
-    fontSize: 11.5,
+    fontSize: 11,
     letterSpacing: 0.2,
-    paddingHorizontal: 2,
+    marginTop: 2,
   },
   tabLabelActive: {
     fontFamily: FONTS.sansSemiBold,
+    color: COLORS.ink,
   },
 });

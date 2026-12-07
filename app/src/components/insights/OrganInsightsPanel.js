@@ -1,3 +1,4 @@
+import { useNavigation } from '@react-navigation/native';
 import { ArrowLeft, Focus, Loader2, Play, RotateCcw, Square, Volume2, VolumeX } from 'lucide-react-native';
 import { useCallback, useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -10,6 +11,7 @@ import { ImpactDistributionStrip } from '../common/ImpactDistributionStrip';
 import { SpinningIcon } from '../common/SpinningIcon';
 
 export function OrganInsightsPanel({ onFocusOrgan }) {
+  const navigation = useNavigation();
   const {
     analysis,
     dataMode,
@@ -300,6 +302,63 @@ export function OrganInsightsPanel({ onFocusOrgan }) {
                     total={analysis.organList.length}
                   />
                 </View>
+              </View>
+
+              {/* Confirmed Nutrition Integration Snapshot */}
+              <View style={styles.nutritionSnapshotBlock}>
+                <View style={styles.nutritionSnapshotHeader}>
+                  <Text style={styles.subEyebrow}>NUTRITION INPUT STATUS</Text>
+                  <Pressable onPress={() => navigation.navigate('Nutrition')}>
+                    <Text style={styles.nutritionLinkText}>Open Nutrition →</Text>
+                  </Pressable>
+                </View>
+
+                {dataMode === 'backend' && analysis.nutrition_summary ? (
+                  <View style={styles.nutritionSnapshotBody}>
+                    <Text style={styles.nutritionMacroLine}>
+                      <Text style={styles.nutritionKcalBold}>
+                        {analysis.nutrition_summary.calories_kcal ?? 'N/A'} kcal
+                      </Text>
+                      {' · P '}
+                      {analysis.nutrition_summary.protein_g ?? 'N/A'}g · C{' '}
+                      {analysis.nutrition_summary.carbohydrates_g ?? 'N/A'}g · F{' '}
+                      {analysis.nutrition_summary.fat_g ?? 'N/A'}g · Na{' '}
+                      {analysis.nutrition_summary.sodium_mg ?? 'N/A'}mg
+                    </Text>
+                    <View style={styles.nutritionStatusMetaRow}>
+                      <Text style={styles.nutritionMetaTag}>
+                        {analysis.nutrition_summary.day_complete
+                          ? 'DAY COMPLETE'
+                          : 'PARTIAL DAY LOG'}
+                      </Text>
+                      <Text style={styles.nutritionMetaTag}>·</Text>
+                      <Text
+                        style={[
+                          styles.nutritionMetaTag,
+                          {
+                            color: analysis.nutrition_summary.contains_estimates
+                              ? COLORS.goldText
+                              : COLORS.forest,
+                          },
+                        ]}
+                      >
+                        {analysis.nutrition_summary.contains_estimates
+                          ? 'INCLUDES AI MEAL ESTIMATES'
+                          : 'LABEL / MANUAL VERIFIED'}
+                      </Text>
+                    </View>
+                    {analysis.nutrition_assessment?.warnings?.length > 0 ? (
+                      <Text style={styles.nutritionWarningText}>
+                        {analysis.nutrition_assessment.warnings[0]}
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : (
+                  <Text style={styles.nutritionFallbackText}>
+                    {analysis.nutrition_assessment?.warnings?.[0] ||
+                      'No confirmed nutrition entries logged for the active date. Non-nutrition lifestyle rules remain active.'}
+                  </Text>
+                )}
               </View>
 
               <View style={styles.organListBlock}>
@@ -840,5 +899,61 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     color: COLORS.ink,
     flex: 1,
+  },
+  nutritionSnapshotBlock: {
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.rule,
+    backgroundColor: COLORS.stoneHeader,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: 12,
+  },
+  nutritionSnapshotHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  nutritionLinkText: {
+    fontFamily: FONTS.sansMedium,
+    fontSize: 11.5,
+    color: COLORS.forest,
+  },
+  nutritionSnapshotBody: {
+    marginTop: 6,
+    gap: 4,
+  },
+  nutritionMacroLine: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 12,
+    color: COLORS.ink,
+    fontVariant: ['tabular-nums'],
+  },
+  nutritionKcalBold: {
+    fontFamily: FONTS.sansSemiBold,
+  },
+  nutritionStatusMetaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+  },
+  nutritionMetaTag: {
+    fontFamily: FONTS.mono,
+    fontSize: 9.5,
+    letterSpacing: 0.7,
+    color: COLORS.inkMuted,
+  },
+  nutritionWarningText: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 11,
+    color: COLORS.inkMuted,
+    marginTop: 2,
+  },
+  nutritionFallbackText: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 12,
+    lineHeight: 17,
+    color: COLORS.inkMuted,
+    marginTop: 6,
   },
 });

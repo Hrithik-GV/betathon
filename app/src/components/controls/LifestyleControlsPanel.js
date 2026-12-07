@@ -1,12 +1,24 @@
-import { AlertCircle, Footprints, Loader2, RotateCcw } from 'lucide-react-native';
+import { useNavigation } from '@react-navigation/native';
+import {
+  AlertCircle,
+  ArrowRight,
+  BookmarkCheck,
+  Check,
+  Footprints,
+  Loader2,
+  RotateCcw,
+} from 'lucide-react-native';
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLifestyle } from '../../hooks/useLifestyle';
+import { useNutrition } from '../../hooks/useNutrition';
 import { useStepCounter } from '../../hooks/useStepCounter';
+import { saveDailyLifestyle } from '../../services/nutritionService';
 import { COLORS, FONTS, SPACING } from '../../theme/tokens';
 import {
   ALCOHOL_OPTIONS,
   HABIT_PRESETS,
-  JUNK_FOOD_OPTIONS,
+  SLEEP_QUALITY_OPTIONS,
   SLIDER_CONTROLS,
   SMOKING_OPTIONS,
   STRESS_LEVEL_OPTIONS,
@@ -40,6 +52,34 @@ export function LifestyleControlsPanel({ onAfterAnalyze }) {
 
   const sliderByKey = Object.fromEntries(SLIDER_CONTROLS.map((c) => [c.key, c]));
   const stepCounter = useStepCounter();
+  const navigation = useNavigation();
+  const { entries, totals, selectedDate } = useNutrition();
+  const [isSavingDaily, setIsSavingDaily] = useState(false);
+  const [dailySaveNotice, setDailySaveNotice] = useState(null);
+
+  const handleSaveDailyRecord = async () => {
+    setIsSavingDaily(true);
+    setDailySaveNotice(null);
+    try {
+      const saved = await saveDailyLifestyle({
+        date: selectedDate,
+        sleep_hours: Number(habits.sleep_hours),
+        sleep_quality: habits.sleep_quality || 'good',
+        water_intake_liters: Number(habits.water_intake_liters),
+        exercise_minutes: Math.round(Number(habits.exercise_minutes)),
+        stress_level: String(habits.stress_level),
+        sitting_hours: Number(habits.sitting_hours ?? 6),
+        screen_time_hours: Number(habits.screen_time_hours),
+        smoking: Boolean(habits.smoking),
+        alcohol_consumption: String(habits.alcohol_consumption),
+      });
+      setDailySaveNotice(`Saved for ${saved.date} (rev ${saved.revision})`);
+    } catch (err) {
+      setDailySaveNotice(err?.message || 'Unable to save daily lifestyle record.');
+    } finally {
+      setIsSavingDaily(false);
+    }
+  };
 
   const handleAnalyze = async () => {
     const ok = await analyzeLifestyle();
@@ -112,7 +152,7 @@ export function LifestyleControlsPanel({ onAfterAnalyze }) {
         </View>
       </View>
 
-      {/* 8 Schema-Aligned Scientific Inputs */}
+      {/* Schema-Aligned Lifestyle Inputs + Nutrition Link */}
       <View style={styles.inputsContainer}>
         <HabitSlider
           control={sliderByKey.sleep_hours}
@@ -123,6 +163,16 @@ export function LifestyleControlsPanel({ onAfterAnalyze }) {
           onSliderChange={updateHabit}
           onNumericInput={updateNumericDraft}
           onNumericBlur={commitNumericDraft}
+        />
+
+        <SelectField
+          index="01B"
+          label="Sleep Quality"
+          options={SLEEP_QUALITY_OPTIONS}
+          value={habits.sleep_quality || 'good'}
+          error={validation.fieldErrors.sleep_quality}
+          disabled={isAnalyzing}
+          onChange={(val) => updateHabit('sleep_quality', val)}
         />
 
         <HabitSlider
@@ -194,16 +244,6 @@ export function LifestyleControlsPanel({ onAfterAnalyze }) {
 
         <SegmentedField
           index="04"
-          label="Junk Food Frequency"
-          options={JUNK_FOOD_OPTIONS}
-          value={habits.junk_food_frequency}
-          error={validation.fieldErrors.junk_food_frequency}
-          disabled={isAnalyzing}
-          onChange={(val) => updateHabit('junk_food_frequency', val)}
-        />
-
-        <SegmentedField
-          index="05"
           label="Stress Level"
           options={STRESS_LEVEL_OPTIONS}
           value={habits.stress_level}
@@ -222,6 +262,19 @@ export function LifestyleControlsPanel({ onAfterAnalyze }) {
           onNumericInput={updateNumericDraft}
           onNumericBlur={commitNumericDraft}
         />
+
+        {sliderByKey.sitting_hours ? (
+          <HabitSlider
+            control={sliderByKey.sitting_hours}
+            value={habits.sitting_hours ?? 6}
+            draftValue={draftNumbers.sitting_hours}
+            error={validation.fieldErrors.sitting_hours}
+            disabled={isAnalyzing}
+            onSliderChange={updateHabit}
+            onNumericInput={updateNumericDraft}
+            onNumericBlur={commitNumericDraft}
+          />
+        ) : null}
 
         <SegmentedField
           index="07"
@@ -242,6 +295,38 @@ export function LifestyleControlsPanel({ onAfterAnalyze }) {
           disabled={isAnalyzing}
           onChange={(val) => updateHabit('alcohol_consumption', val)}
         />
+
+        {/* 09 Nutrition Module Link */}
+        <View style={styles.nutritionModuleCard}>
+          <View style={styles.nutritionModuleHeader}>
+            <View style={styles.nutritionTitleRow}>
+              <Text style={styles.nutritionIndex}>09</Text>
+              <Text style={styles.nutritionLabel}>Nutrition Intake</Text>
+            </View>
+            <Text style={styles.nutritionKcal}>
+              {entries.length > 0
+                ? totals.calories !== null
+                  ? `${totals.calories} kcal`
+                  : 'N/A kcal'
+                : 'Not logged'}
+            </Text>
+          </View>
+          <Text style={styles.nutritionCaption}>
+            {entries.length > 0
+              ? `${entries.length} food ${entries.length === 1 ? 'item' : 'items'} logged (${totals.protein_g ?? 'N/A'}g P · ${totals.carbs_g ?? 'N/A'}g C · ${totals.fats_g ?? 'N/A'}g F).`
+              : 'Track meals and packaged foods inside the Nutrition module.'}
+          </Text>
+          <Pressable
+            onPress={() => navigation.navigate('Nutrition')}
+            style={({ pressed }) => [
+              styles.openNutritionBtn,
+              pressed && styles.resetBtnPressed,
+            ]}
+          >
+            <Text style={styles.openNutritionBtnText}>Open Nutrition Tracker</Text>
+            <ArrowRight size={12} color={COLORS.ink} />
+          </Pressable>
+        </View>
       </View>
 
       {/* Validation / API Error Banner with Retry & Demo Fallback */}
@@ -283,6 +368,24 @@ export function LifestyleControlsPanel({ onAfterAnalyze }) {
 
       {/* Action Footer */}
       <View style={styles.actionFooter}>
+        <Pressable
+          disabled={isAnalyzing}
+          onPress={() => updateHabit('is_what_if', !habits.is_what_if)}
+          style={styles.whatIfCheckRow}
+        >
+          <View
+            style={[
+              styles.checkboxBox,
+              habits.is_what_if && styles.checkboxBoxChecked,
+            ]}
+          >
+            {habits.is_what_if ? <Check size={11} color={COLORS.ivory} /> : null}
+          </View>
+          <Text style={styles.whatIfCheckLabel}>
+            What-If Simulation (hypothetical — not saved to history)
+          </Text>
+        </Pressable>
+
         <View style={styles.actionRow}>
           <Pressable
             disabled={!validation.isValid || isAnalyzing}
@@ -300,7 +403,23 @@ export function LifestyleControlsPanel({ onAfterAnalyze }) {
               </SpinningIcon>
             ) : null}
             <Text style={styles.submitBtnText}>
-              {isAnalyzing ? 'Analyzing Lifestyle…' : 'Analyze Lifestyle'}
+              {isAnalyzing ? 'Analyzing…' : 'Analyze'}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            disabled={!validation.isValid || isAnalyzing || isSavingDaily}
+            onPress={handleSaveDailyRecord}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.saveDayBtn,
+              pressed && styles.resetBtnPressed,
+              (!validation.isValid || isAnalyzing || isSavingDaily) && styles.disabled,
+            ]}
+          >
+            <BookmarkCheck size={13} color={COLORS.forest} />
+            <Text style={styles.saveDayBtnText}>
+              {isSavingDaily ? 'Saving…' : 'Save Day'}
             </Text>
           </Pressable>
 
@@ -319,11 +438,15 @@ export function LifestyleControlsPanel({ onAfterAnalyze }) {
           </Pressable>
         </View>
 
+        {dailySaveNotice ? (
+          <Text style={styles.dailySaveNotice}>{dailySaveNotice}</Text>
+        ) : null}
+
         <Text style={styles.helperCaption}>
           {isAnalyzing
             ? 'Submitting validated inputs to FastAPI endpoint…'
             : hasPendingChanges
-              ? 'Parameters modified. Submit Analyze Lifestyle to update results.'
+              ? 'Parameters modified. Submit Analyze to update results.'
               : dataMode === 'backend' && backendConnected
                 ? 'Connected to FastAPI backend (/api/lifestyle/analyze).'
                 : 'Demo Mode active (backend offline). Tap Analyze to retry backend or update demo.'}
@@ -625,5 +748,108 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     lineHeight: 16,
     color: COLORS.inkMuted,
+  },
+  nutritionModuleCard: {
+    borderTopWidth: 1,
+    borderTopColor: COLORS.ruleSubtle,
+    paddingVertical: 14,
+  },
+  nutritionModuleHeader: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  nutritionTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 8,
+  },
+  nutritionIndex: {
+    fontFamily: FONTS.mono,
+    fontSize: 11,
+    color: COLORS.inkFaint,
+  },
+  nutritionLabel: {
+    fontFamily: FONTS.sansMedium,
+    fontSize: 13.5,
+    color: COLORS.ink,
+  },
+  nutritionKcal: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 12.5,
+    color: COLORS.ink,
+    fontVariant: ['tabular-nums'],
+  },
+  nutritionCaption: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: COLORS.inkMuted,
+    marginTop: 4,
+  },
+  openNutritionBtn: {
+    marginTop: 10,
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderColor: COLORS.ruleMid,
+    backgroundColor: COLORS.stonePanel,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  openNutritionBtnText: {
+    fontFamily: FONTS.sansMedium,
+    fontSize: 12,
+    color: COLORS.ink,
+  },
+  whatIfCheckRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 10,
+  },
+  checkboxBox: {
+    width: 16,
+    height: 16,
+    borderWidth: 1,
+    borderColor: COLORS.ruleStrong,
+    backgroundColor: COLORS.ivory,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxBoxChecked: {
+    borderColor: COLORS.forest,
+    backgroundColor: COLORS.forest,
+  },
+  whatIfCheckLabel: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 11.5,
+    color: COLORS.ink,
+    flex: 1,
+  },
+  saveDayBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    borderWidth: 1,
+    borderColor: COLORS.forestBorder,
+    backgroundColor: COLORS.ivory,
+    paddingHorizontal: 10,
+    paddingVertical: 11,
+  },
+  saveDayBtnText: {
+    fontFamily: FONTS.sansMedium,
+    fontSize: 12.5,
+    color: COLORS.forest,
+  },
+  dailySaveNotice: {
+    fontFamily: FONTS.mono,
+    fontSize: 10.5,
+    color: COLORS.forest,
+    marginTop: 8,
   },
 });
