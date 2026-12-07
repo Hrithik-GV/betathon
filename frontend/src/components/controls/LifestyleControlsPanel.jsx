@@ -197,12 +197,16 @@ export function LifestyleControlsPanel() {
                 <span>Nutrition Intake</span>
               </span>
               <span className="tabular-nums text-xs font-semibold text-[#202420]">
-                {entries.length > 0 ? `${totals.calories} kcal` : 'Not logged'}
+                {entries.length > 0
+                  ? totals.calories !== null
+                    ? `${totals.calories} kcal`
+                    : 'N/A kcal'
+                  : 'Not logged'}
               </span>
             </div>
             <p className="mt-1 text-[11px] leading-snug text-[#595E59]">
               {entries.length > 0
-                ? `${entries.length} food ${entries.length === 1 ? 'item' : 'items'} logged (${totals.protein_g}g P · ${totals.carbs_g}g C · ${totals.fats_g}g F).`
+                ? `${entries.length} food ${entries.length === 1 ? 'item' : 'items'} logged (${totals.protein_g ?? 'N/A'}g P · ${totals.carbs_g ?? 'N/A'}g C · ${totals.fats_g ?? 'N/A'}g F).`
                 : 'Track meals and packaged foods inside the Nutrition module.'}
             </p>
             <Link

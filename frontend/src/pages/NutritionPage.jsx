@@ -1,11 +1,15 @@
-import { Barcode, Camera, Trash2 } from 'lucide-react';
+import { Barcode, Camera, ChevronLeft, ChevronRight, Plus, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { FoodLogSection } from '../components/nutrition/FoodLogSection';
 import { NutritionScanPanel } from '../components/nutrition/NutritionScanPanel';
 import { NutritionSummaryGrid } from '../components/nutrition/NutritionSummaryGrid';
 import { useNutrition } from '../hooks/useNutrition';
+import { getTodayDateKey, shiftDateKey } from '../utilities/nutritionModel';
 
 export function NutritionPage() {
   const {
+    selectedDate,
+    setSelectedDate,
     entries,
     entriesByMeal,
     totals,
@@ -13,10 +17,15 @@ export function NutritionPage() {
     hasMockEntries,
     activeScanMode,
     openScanPanel,
+    updateEntry,
     removeEntry,
     clearLog,
     loadSampleMockLog,
   } = useNutrition();
+
+  const [confirmClear, setConfirmClear] = useState(false);
+  const todayKey = getTodayDateKey();
+  const isToday = selectedDate === todayKey;
 
   return (
     <div className="space-y-6">
@@ -58,47 +67,148 @@ export function NutritionPage() {
             <span>Scan Packaged Food</span>
           </button>
 
+          <button
+            type="button"
+            onClick={() => openScanPanel('manual')}
+            className={`inline-flex items-center gap-1.5 border px-3.5 py-2 text-xs font-medium transition-colors ${
+              activeScanMode === 'manual'
+                ? 'border-[#202420] bg-[#E7E5DF] text-[#202420]'
+                : 'border-[#202420]/30 bg-[#F5F3ED] text-[#202420] hover:border-[#202420] hover:bg-[#E7E5DF]'
+            }`}
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Manual Entry</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Date Navigation & Log Controls */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border border-[#202420]/15 bg-[#E7E5DF]/45 px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]">
+            Log Date
+          </span>
+          <div className="flex items-center border border-[#202420]/20 bg-[#F5F3ED]">
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmClear(false);
+                setSelectedDate(shiftDateKey(selectedDate, -1));
+              }}
+              className="border-r border-[#202420]/20 p-1.5 text-[#595E59] hover:bg-[#E7E5DF] hover:text-[#202420]"
+              aria-label="Previous day"
+              title="Previous day"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </button>
+            <input
+              aria-label="Select food log date"
+              type="date"
+              max={todayKey}
+              value={selectedDate}
+              onChange={(e) => {
+                if (e.target.value) {
+                  setConfirmClear(false);
+                  setSelectedDate(e.target.value);
+                }
+              }}
+              className="bg-transparent px-2.5 py-1 font-mono text-xs text-[#202420] focus:outline-none"
+            />
+            <button
+              type="button"
+              disabled={isToday}
+              onClick={() => {
+                setConfirmClear(false);
+                setSelectedDate(shiftDateKey(selectedDate, 1));
+              }}
+              className="border-l border-[#202420]/20 p-1.5 text-[#595E59] hover:bg-[#E7E5DF] hover:text-[#202420] disabled:opacity-35"
+              aria-label="Next day"
+              title="Next day"
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          {!isToday && (
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmClear(false);
+                setSelectedDate(todayKey);
+              }}
+              className="border border-[#202420]/20 bg-[#F5F3ED] px-2.5 py-1 text-[11px] font-medium text-[#202420] hover:bg-[#E7E5DF]"
+            >
+              Today
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2">
           {entries.length === 0 ? (
             <button
               type="button"
               onClick={loadSampleMockLog}
-              className="border border-[#202420]/20 bg-[#F5F3ED] px-3 py-2 text-[11px] font-medium text-[#595E59] transition-colors hover:border-[#202420] hover:text-[#202420]"
+              className="border border-[#202420]/20 bg-[#F5F3ED] px-3 py-1.5 text-[11px] font-medium text-[#595E59] transition-colors hover:border-[#202420] hover:text-[#202420]"
             >
               Load Mock Sample
             </button>
+          ) : confirmClear ? (
+            <div className="inline-flex items-center gap-1.5 text-[11px]">
+              <span className="text-[#B84F38]">Clear {selectedDate} log?</span>
+              <button
+                type="button"
+                onClick={() => {
+                  clearLog();
+                  setConfirmClear(false);
+                }}
+                className="border border-[#B84F38] bg-[#B84F38] px-2.5 py-1 font-semibold text-[#F5F3ED]"
+              >
+                Confirm Clear
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmClear(false)}
+                className="border border-[#202420]/20 bg-[#F5F3ED] px-2.5 py-1 text-[#202420]"
+              >
+                Cancel
+              </button>
+            </div>
           ) : (
             <button
               type="button"
-              onClick={clearLog}
-              className="inline-flex items-center gap-1.5 border border-[#202420]/20 bg-[#F5F3ED] px-3 py-2 text-[11px] font-medium text-[#595E59] transition-colors hover:border-[#B84F38] hover:text-[#B84F38]"
+              onClick={() => setConfirmClear(true)}
+              className="inline-flex items-center gap-1.5 border border-[#202420]/20 bg-[#F5F3ED] px-3 py-1.5 text-[11px] font-medium text-[#595E59] transition-colors hover:border-[#B84F38] hover:text-[#B84F38]"
             >
               <Trash2 className="h-3 w-3" aria-hidden="true" />
-              <span>Clear Log</span>
+              <span>Clear Day</span>
             </button>
           )}
         </div>
       </div>
 
       {/* Explicit Empty / Mock Development State Notice */}
-      <div className="border border-[#202420]/12 bg-[#E7E5DF]/55 px-4 py-2 text-[11px] text-[#595E59]">
-        {entries.length === 0 ? (
-          <span>
-            <strong className="font-semibold text-[#202420]">No nutrition records logged yet.</strong>{' '}
-            Use <strong className="font-medium text-[#202420]">Scan Meal</strong> or{' '}
-            <strong className="font-medium text-[#202420]">Scan Packaged Food</strong> to add items,
-            or load the labeled development sample.
-          </span>
-        ) : hasMockEntries ? (
-          <span>
-            <strong className="font-mono text-[10px] uppercase tracking-wider text-[#9A6E1F]">
-              Mock Development Data Active:
-            </strong>{' '}
-            Entries tagged as Mock Sample are illustrative development records rather than real user measurements.
-          </span>
-        ) : null}
-      </div>
+      {(entries.length === 0 || hasMockEntries) && (
+        <div className="border border-[#202420]/12 bg-[#E7E5DF]/45 px-4 py-2 text-[11px] text-[#595E59]">
+          {entries.length === 0 ? (
+            <span>
+              <strong className="font-semibold text-[#202420]">
+                No nutrition records logged for {selectedDate}.
+              </strong>{' '}
+              Use <strong className="font-medium text-[#202420]">Scan Meal</strong>,{' '}
+              <strong className="font-medium text-[#202420]">Scan Packaged Food</strong>, or{' '}
+              <strong className="font-medium text-[#202420]">Manual Entry</strong> to record intake.
+            </span>
+          ) : (
+            <span>
+              <strong className="font-mono text-[10px] uppercase tracking-wider text-[#9A6E1F]">
+                Mock Development Data Present:
+              </strong>{' '}
+              Entries tagged as Mock Sample are illustrative development records rather than real user measurements.
+            </span>
+          )}
+        </div>
+      )}
 
-      {/* Inline Meal / Packaged Scan Drawer */}
+      {/* Inline Scanner / Manual Entry Drawer */}
       <NutritionScanPanel />
 
       {/* Daily Nutrition Summary (Calories, Protein, Carbs, Fats + Fibre, Sugar, Sodium) */}
@@ -106,10 +216,15 @@ export function NutritionPage() {
         totals={totals}
         macroDistribution={macroDistribution}
         entryCount={entries.length}
+        selectedDate={selectedDate}
       />
 
       {/* Categorized Daily Food Log (Breakfast, Lunch, Dinner, Snacks) */}
-      <FoodLogSection entriesByMeal={entriesByMeal} onRemoveEntry={removeEntry} />
+      <FoodLogSection
+        entriesByMeal={entriesByMeal}
+        onUpdateEntry={updateEntry}
+        onRemoveEntry={removeEntry}
+      />
     </div>
   );
 }

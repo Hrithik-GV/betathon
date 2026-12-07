@@ -4,6 +4,7 @@ import { LABEL_VERIFICATION_NOTICE } from '../../services/mockNutritionService';
 import { calculatePackagedPortion } from '../../services/nutritionService';
 import {
   CONSUMED_UNIT_OPTIONS,
+  getCurrentTimeHHMM,
   MEAL_CATEGORIES,
   PACKAGED_NUTRIENT_FIELDS,
   REFERENCE_BASIS_OPTIONS,
@@ -43,11 +44,14 @@ export function PackagedLabelReview({ scanResult, onConfirmPackagedEntry, onCanc
     defaultQtyForUnit(defaultUnitForBasis(initialLabel.reference_basis), initialLabel)
   );
   const [mealCategory, setMealCategory] = useState(initialLabel.suggestedMeal || 'snacks');
+  const [mealTime, setMealTime] = useState(() => getCurrentTimeHHMM());
 
   const [portionResult, setPortionResult] = useState(null);
   const [isCalculating, setIsCalculating] = useState(false);
   const [calcError, setCalcError] = useState(null);
   const [saveError, setSaveError] = useState(null);
+  const [isConfirming, setIsConfirming] = useState(false);
+  const confirmLockRef = useRef(false);
 
   const calcControllerRef = useRef(null);
   const calcSeqRef = useRef(0);
@@ -159,6 +163,8 @@ export function PackagedLabelReview({ scanResult, onConfirmPackagedEntry, onCanc
   };
 
   const handleConfirm = () => {
+    if (confirmLockRef.current || isConfirming) return;
+
     if (!label.product_name || !String(label.product_name).trim()) {
       setSaveError('Product name is missing or unreadable. Enter a product name before saving.');
       return;
@@ -178,14 +184,21 @@ export function PackagedLabelReview({ scanResult, onConfirmPackagedEntry, onCanc
       return;
     }
 
-    onConfirmPackagedEntry({
+    confirmLockRef.current = true;
+    setIsConfirming(true);
+    const saved = onConfirmPackagedEntry({
       labelData: label,
       consumedQuantity: portionResult.consumedQuantity,
       consumedUnit: portionResult.consumedUnit,
       calculatedNutrients: calc,
       mealCategory,
+      mealTime,
       isMockData: Boolean(scanResult.isMockData || portionResult.isMockCalculation),
     });
+    if (!saved) {
+      confirmLockRef.current = false;
+      setIsConfirming(false);
+    }
   };
 
   const basisLabel =
@@ -450,44 +463,63 @@ export function PackagedLabelReview({ scanResult, onConfirmPackagedEntry, onCanc
         </p>
       )}
 
-      {/* Meal Slot + Confirm / Cancel */}
+      {/* Meal Slot, Time + Confirm / Cancel */}
       <div className="flex flex-wrap items-end justify-between gap-3 pt-1">
-        <div className="w-44">
-          <label
-            htmlFor="pkg-meal-category"
-            className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]"
-          >
-            Log Under Category
-          </label>
-          <select
-            id="pkg-meal-category"
-            value={mealCategory}
-            onChange={(e) => setMealCategory(e.target.value)}
-            className="mt-1 w-full border border-[#202420]/20 bg-[#F5F3ED] px-2.5 py-2 text-xs font-medium text-[#202420]"
-          >
-            {MEAL_CATEGORIES.map((cat) => (
-              <option key={cat.id} value={cat.id}>
-                {cat.label}
-              </option>
-            ))}
-          </select>
+        <div className="flex flex-wrap items-end gap-2.5">
+          <div className="w-40">
+            <label
+              htmlFor="pkg-meal-category"
+              className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]"
+            >
+              Log Under Category
+            </label>
+            <select
+              id="pkg-meal-category"
+              value={mealCategory}
+              onChange={(e) => setMealCategory(e.target.value)}
+              className="mt-1 w-full border border-[#202420]/20 bg-[#F5F3ED] px-2.5 py-2 text-xs font-medium text-[#202420]"
+            >
+              {MEAL_CATEGORIES.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="w-28">
+            <label
+              htmlFor="pkg-meal-time"
+              className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]"
+            >
+              Meal Time
+            </label>
+            <input
+              id="pkg-meal-time"
+              type="time"
+              value={mealTime}
+              onChange={(e) => setMealTime(e.target.value)}
+              className="mt-1 w-full border border-[#202420]/20 bg-[#F5F3ED] px-2 py-1.5 text-xs tabular-nums text-[#202420]"
+            />
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
           <button
             type="button"
+            disabled={isConfirming}
             onClick={onCancel}
-            className="border border-[#202420]/20 bg-[#F5F3ED] px-3.5 py-2 text-xs font-medium text-[#202420] hover:bg-[#E7E5DF]"
+            className="border border-[#202420]/20 bg-[#F5F3ED] px-3.5 py-2 text-xs font-medium text-[#202420] hover:bg-[#E7E5DF] disabled:opacity-50"
           >
             Cancel
           </button>
           <button
             type="button"
-            disabled={!localValidation.valid || isCalculating || Boolean(calcError)}
+            disabled={!localValidation.valid || isCalculating || Boolean(calcError) || isConfirming}
             onClick={handleConfirm}
             className="border border-[#48634D] bg-[#48634D] px-4 py-2 text-xs font-medium text-[#F5F3ED] transition-colors hover:border-[#202420] hover:bg-[#202420] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Confirm & Log Portion
+            {isConfirming ? 'Saving…' : 'Confirm & Log Portion'}
           </button>
         </div>
       </div>

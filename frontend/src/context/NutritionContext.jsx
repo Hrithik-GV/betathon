@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NutritionContext } from '../hooks/useNutrition';
-import { MOCK_SAMPLE_DAY_LOG } from '../services/mockNutritionService';
+import {
+  MOCK_PREVIOUS_DAY_LOG,
+  MOCK_SAMPLE_DAY_LOG,
+} from '../services/mockNutritionService';
 import {
   analyzeMealPhotograph,
   analyzePackagedLabelPhotograph,
@@ -10,25 +13,36 @@ import {
   computeMacroDistribution,
   computeNutritionTotals,
   deriveApiDietTierFromNutrition,
+  getCurrentTimeHHMM,
+  getTodayDateKey,
   groupEntriesByMeal,
+  shiftDateKey,
 } from '../utilities/nutritionModel';
 
 export function NutritionProvider({ children }) {
-  // Starts empty on load; never fabricates real user nutrition records silently
-  const [entries, setEntries] = useState([]);
-  const [activeScanMode, setActiveScanMode] = useState(null); // null | 'meal' | 'packaged'
+  const [selectedDate, setSelectedDate] = useState(() => getTodayDateKey());
+  // Per-date intake records; starts empty until user logs or explicitly loads mock samples
+  const [entriesByDate, setEntriesByDate] = useState({});
+
+  const [activeScanMode, setActiveScanMode] = useState(null); // null | 'meal' | 'packaged' | 'manual'
   const [isScanning, setIsScanning] = useState(false);
   const [scanError, setScanError] = useState(null);
   const [scanPreview, setScanPreview] = useState(null);
 
   const scanControllerRef = useRef(null);
   const scanSeqRef = useRef(0);
+  const lastConfirmRef = useRef({ signature: null, timestamp: 0 });
 
   useEffect(() => {
     return () => {
       scanControllerRef.current?.abort();
     };
   }, []);
+
+  const entries = useMemo(
+    () => entriesByDate[selectedDate] || [],
+    [entriesByDate, selectedDate]
+  );
 
   const totals = useMemo(() => computeNutritionTotals(entries), [entries]);
   const entriesByMeal = useMemo(() => groupEntriesByMeal(entries), [entries]);
@@ -41,6 +55,25 @@ export function NutritionProvider({ children }) {
     () => entries.some((entry) => entry.isMockData),
     [entries]
   );
+
+  const isDuplicateGuardHit = useCallback((signature) => {
+    const now = Date.now();
+    if (
+      lastConfirmRef.current.signature === signature &&
+      now - lastConfirmRef.current.timestamp < 900
+    ) {
+      return true;
+    }
+    lastConfirmRef.current = { signature, timestamp: now };
+    return false;
+  }, []);
+
+  const appendEntriesForDate = useCallback((dateKey, newEntries) => {
+    setEntriesByDate((prev) => ({
+      ...prev,
+      [dateKey]: [...(prev[dateKey] || []), ...newEntries],
+    }));
+  }, []);
 
   const openScanPanel = useCallback((mode) => {
     scanControllerRef.current?.abort();
@@ -156,24 +189,37 @@ export function NutritionProvider({ children }) {
     }
   }, []);
 
-  const confirmMealItems = useCallback((editedItems, mealCategory) => {
-    if (!Array.isArray(editedItems) || editedItems.length === 0) return;
+  const confirmMealItems = useCallback(
+    (editedItems, mealCategory, mealTime = getCurrentTimeHHMM()) => {
+      if (!Array.isArray(editedItems) || editedItems.length === 0) return false;
 
-    const timestamp = new Date().toISOString();
-    const newEntries = editedItems.map((item, idx) => ({
-      ...item,
-      entryId: `entry-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
-      mealCategory: mealCategory || 'lunch',
-      sourceType: 'meal_scan',
-      servings: 1,
-      loggedAt: timestamp,
-    }));
+      const sig = JSON.stringify({
+        type: 'meal_scan',
+        selectedDate,
+        mealCategory,
+        names: editedItems.map((i) => `${i.name}:${i.calories}`),
+      });
+      if (isDuplicateGuardHit(sig)) return false;
 
-    setEntries((prev) => [...prev, ...newEntries]);
-    setScanPreview(null);
-    setScanError(null);
-    setActiveScanMode(null);
-  }, []);
+      const timestamp = new Date().toISOString();
+      const newEntries = editedItems.map((item, idx) => ({
+        ...item,
+        entryId: `entry-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
+        mealCategory: mealCategory || 'lunch',
+        mealTime: mealTime || getCurrentTimeHHMM(),
+        sourceType: 'meal_scan',
+        servings: 1,
+        loggedAt: timestamp,
+      }));
+
+      appendEntriesForDate(selectedDate, newEntries);
+      setScanPreview(null);
+      setScanError(null);
+      setActiveScanMode(null);
+      return true;
+    },
+    [appendEntriesForDate, isDuplicateGuardHit, selectedDate]
+  );
 
   const confirmPackagedEntry = useCallback(
     ({
@@ -182,50 +228,135 @@ export function NutritionProvider({ children }) {
       consumedUnit,
       calculatedNutrients,
       mealCategory,
+      mealTime = getCurrentTimeHHMM(),
       isMockData,
     }) => {
-      if (!labelData || !calculatedNutrients) return;
+      if (!labelData || !calculatedNutrients) return false;
+
+      const sig = JSON.stringify({
+        type: 'packaged_scan',
+        selectedDate,
+        mealCategory,
+        name: labelData.product_name,
+        qty: consumedQuantity,
+        unit: consumedUnit,
+      });
+      if (isDuplicateGuardHit(sig)) return false;
 
       const newEntry = {
         entryId: `entry-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         name: labelData.product_name,
         servingLabel: `${consumedQuantity} ${consumedUnit}`,
         mealCategory: mealCategory || labelData.suggestedMeal || 'snacks',
+        mealTime: mealTime || getCurrentTimeHHMM(),
         sourceType: 'packaged_scan',
         isMockData: Boolean(isMockData),
         servings: 1,
-        calories: calculatedNutrients.calories ?? 0,
-        protein_g: calculatedNutrients.protein_g ?? 0,
-        carbs_g: calculatedNutrients.carbs_g ?? 0,
-        fats_g: calculatedNutrients.fats_g ?? 0,
+        calories: calculatedNutrients.calories,
+        protein_g: calculatedNutrients.protein_g,
+        carbs_g: calculatedNutrients.carbs_g,
+        fats_g: calculatedNutrients.fats_g,
         fibre_g: calculatedNutrients.fibre_g,
         sugar_g: calculatedNutrients.sugar_g,
         sodium_mg: calculatedNutrients.sodium_mg,
         loggedAt: new Date().toISOString(),
       };
 
-      setEntries((prev) => [...prev, newEntry]);
+      appendEntriesForDate(selectedDate, [newEntry]);
       setScanPreview(null);
       setScanError(null);
       setActiveScanMode(null);
+      return true;
     },
-    []
+    [appendEntriesForDate, isDuplicateGuardHit, selectedDate]
   );
 
-  const removeEntry = useCallback((entryId) => {
-    setEntries((prev) => prev.filter((item) => item.entryId !== entryId));
-  }, []);
+  const addManualEntry = useCallback(
+    (manualItem) => {
+      if (!manualItem || !manualItem.name) return false;
+
+      const sig = JSON.stringify({
+        type: 'manual',
+        selectedDate,
+        mealCategory: manualItem.mealCategory,
+        name: manualItem.name,
+        calories: manualItem.calories,
+      });
+      if (isDuplicateGuardHit(sig)) return false;
+
+      const newEntry = {
+        ...manualItem,
+        entryId: `entry-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        sourceType: 'manual',
+        isMockData: false,
+        servings: 1,
+        mealTime: manualItem.mealTime || getCurrentTimeHHMM(),
+        loggedAt: new Date().toISOString(),
+      };
+
+      appendEntriesForDate(selectedDate, [newEntry]);
+      setActiveScanMode(null);
+      return true;
+    },
+    [appendEntriesForDate, isDuplicateGuardHit, selectedDate]
+  );
+
+  const updateEntry = useCallback(
+    (entryId, updatedFields) => {
+      setEntriesByDate((prev) => ({
+        ...prev,
+        [selectedDate]: (prev[selectedDate] || []).map((item) =>
+          item.entryId === entryId
+            ? {
+                ...item,
+                ...updatedFields,
+                updatedAt: new Date().toISOString(),
+              }
+            : item
+        ),
+      }));
+    },
+    [selectedDate]
+  );
+
+  const removeEntry = useCallback(
+    (entryId) => {
+      setEntriesByDate((prev) => ({
+        ...prev,
+        [selectedDate]: (prev[selectedDate] || []).filter(
+          (item) => item.entryId !== entryId
+        ),
+      }));
+    },
+    [selectedDate]
+  );
 
   const clearLog = useCallback(() => {
-    setEntries([]);
-  }, []);
+    setEntriesByDate((prev) => ({
+      ...prev,
+      [selectedDate]: [],
+    }));
+  }, [selectedDate]);
 
   const loadSampleMockLog = useCallback(() => {
-    setEntries(MOCK_SAMPLE_DAY_LOG.map((item) => ({ ...item })));
+    const todayKey = getTodayDateKey();
+    const yesterdayKey = shiftDateKey(todayKey, -1);
+    setEntriesByDate((prev) => ({
+      ...prev,
+      [todayKey]: MOCK_SAMPLE_DAY_LOG.map((item) => ({ ...item })),
+      [yesterdayKey]:
+        prev[yesterdayKey] && prev[yesterdayKey].length > 0
+          ? prev[yesterdayKey]
+          : MOCK_PREVIOUS_DAY_LOG.map((item) => ({ ...item })),
+    }));
+    setSelectedDate(todayKey);
   }, []);
 
   const value = useMemo(
     () => ({
+      selectedDate,
+      setSelectedDate,
+      entriesByDate,
       entries,
       entriesByMeal,
       totals,
@@ -243,11 +374,15 @@ export function NutritionProvider({ children }) {
       runPackagedScan,
       confirmMealItems,
       confirmPackagedEntry,
+      addManualEntry,
+      updateEntry,
       removeEntry,
       clearLog,
       loadSampleMockLog,
     }),
     [
+      selectedDate,
+      entriesByDate,
       entries,
       entriesByMeal,
       totals,
@@ -265,6 +400,8 @@ export function NutritionProvider({ children }) {
       runPackagedScan,
       confirmMealItems,
       confirmPackagedEntry,
+      addManualEntry,
+      updateEntry,
       removeEntry,
       clearLog,
       loadSampleMockLog,

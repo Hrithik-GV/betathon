@@ -5,6 +5,28 @@ export const MEAL_CATEGORIES = [
   { id: 'snacks', code: 'M-04', label: 'Snacks' },
 ];
 
+export const ENTRY_SOURCE_META = {
+  meal_scan: {
+    key: 'meal_scan',
+    label: 'AI-Estimated Meal Photo',
+    shortLabel: 'AI Meal Photo',
+  },
+  packaged_scan: {
+    key: 'packaged_scan',
+    label: 'Extracted Packaged Label',
+    shortLabel: 'Packaged Label',
+  },
+  manual: {
+    key: 'manual',
+    label: 'Manually Entered Nutrition',
+    shortLabel: 'Manual Entry',
+  },
+};
+
+export function getEntrySourceMeta(sourceType) {
+  return ENTRY_SOURCE_META[sourceType] || ENTRY_SOURCE_META.manual;
+}
+
 export const REFERENCE_BASIS_OPTIONS = [
   { value: 'per_100g', label: 'Per 100 g', defaultUnit: 'g' },
   { value: 'per_100ml', label: 'Per 100 ml', defaultUnit: 'ml' },
@@ -30,6 +52,16 @@ export const PACKAGED_NUTRIENT_FIELDS = [
   { key: 'sodium_mg', label: 'Sodium', unit: 'mg', decimals: 0, step: 1 },
 ];
 
+export const DAILY_NUTRIENT_KEYS = [
+  { key: 'calories', label: 'Total Calories', unit: 'kcal', decimals: 0 },
+  { key: 'protein_g', label: 'Protein', unit: 'g', decimals: 1 },
+  { key: 'carbs_g', label: 'Carbohydrates', unit: 'g', decimals: 1 },
+  { key: 'fats_g', label: 'Total Fat', unit: 'g', decimals: 1 },
+  { key: 'fibre_g', label: 'Dietary Fibre', unit: 'g', decimals: 1 },
+  { key: 'sugar_g', label: 'Total Sugar', unit: 'g', decimals: 1 },
+  { key: 'sodium_mg', label: 'Sodium', unit: 'mg', decimals: 0 },
+];
+
 export const EMPTY_NUTRITION_TOTALS = {
   calories: 0,
   protein_g: 0,
@@ -38,36 +70,85 @@ export const EMPTY_NUTRITION_TOTALS = {
   fibre_g: 0,
   sugar_g: 0,
   sodium_mg: 0,
+  incompleteFields: {},
+  hasIncompleteTotals: false,
 };
 
+export function getTodayDateKey() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function shiftDateKey(dateKey, deltaDays) {
+  const [y, m, d] = String(dateKey).split('-').map(Number);
+  const dt = new Date(y, (m || 1) - 1, d || 1);
+  dt.setDate(dt.getDate() + deltaDays);
+  const ry = dt.getFullYear();
+  const rm = String(dt.getMonth() + 1).padStart(2, '0');
+  const rd = String(dt.getDate()).padStart(2, '0');
+  return `${ry}-${rm}-${rd}`;
+}
+
+export function getCurrentTimeHHMM() {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+}
+
+/**
+ * Sums daily nutrition totals across logged entries without ever treating
+ * missing (`null` / `undefined`) nutrient values as zero.
+ */
 export function computeNutritionTotals(entries) {
   if (!Array.isArray(entries) || entries.length === 0) {
-    return { ...EMPTY_NUTRITION_TOTALS };
+    return {
+      ...EMPTY_NUTRITION_TOTALS,
+      incompleteFields: {},
+      hasIncompleteTotals: false,
+    };
   }
 
-  const raw = entries.reduce(
-    (acc, item) => {
+  const result = {};
+  const incompleteFields = {};
+
+  DAILY_NUTRIENT_KEYS.forEach(({ key, decimals }) => {
+    let knownCount = 0;
+    let missingCount = 0;
+    let sum = 0;
+
+    entries.forEach((item) => {
       const servings = Number(item.servings) > 0 ? Number(item.servings) : 1;
-      acc.calories += (Number(item.calories) || 0) * servings;
-      acc.protein_g += (Number(item.protein_g) || 0) * servings;
-      acc.carbs_g += (Number(item.carbs_g) || 0) * servings;
-      acc.fats_g += (Number(item.fats_g) || 0) * servings;
-      acc.fibre_g += (Number(item.fibre_g) || 0) * servings;
-      acc.sugar_g += (Number(item.sugar_g) || 0) * servings;
-      acc.sodium_mg += (Number(item.sodium_mg) || 0) * servings;
-      return acc;
-    },
-    { ...EMPTY_NUTRITION_TOTALS }
-  );
+      const rawVal = item[key];
+      if (rawVal === null || rawVal === undefined || rawVal === '') {
+        missingCount += 1;
+        return;
+      }
+      const num = Number(rawVal);
+      if (!Number.isFinite(num)) {
+        missingCount += 1;
+        return;
+      }
+      knownCount += 1;
+      sum += num * servings;
+    });
+
+    if (missingCount > 0) {
+      incompleteFields[key] = missingCount;
+    }
+
+    if (knownCount === 0) {
+      result[key] = null;
+    } else {
+      result[key] = decimals === 0 ? Math.round(sum) : Number(sum.toFixed(decimals));
+    }
+  });
 
   return {
-    calories: Math.round(raw.calories),
-    protein_g: Number(raw.protein_g.toFixed(1)),
-    carbs_g: Number(raw.carbs_g.toFixed(1)),
-    fats_g: Number(raw.fats_g.toFixed(1)),
-    fibre_g: Number(raw.fibre_g.toFixed(1)),
-    sugar_g: Number(raw.sugar_g.toFixed(1)),
-    sodium_mg: Math.round(raw.sodium_mg),
+    ...result,
+    incompleteFields,
+    hasIncompleteTotals: Object.keys(incompleteFields).length > 0,
   };
 }
 
@@ -92,10 +173,20 @@ export function groupEntriesByMeal(entries) {
 }
 
 export function computeMacroDistribution(totals) {
-  const proteinCal = totals.protein_g * 4;
-  const carbsCal = totals.carbs_g * 4;
-  const fatsCal = totals.fats_g * 9;
+  const proteinVal = totals.protein_g ?? 0;
+  const carbsVal = totals.carbs_g ?? 0;
+  const fatsVal = totals.fats_g ?? 0;
+
+  const proteinCal = proteinVal * 4;
+  const carbsCal = carbsVal * 4;
+  const fatsCal = fatsVal * 9;
   const macroTotalCal = proteinCal + carbsCal + fatsCal;
+
+  const hasIncompleteMacros = Boolean(
+    totals.incompleteFields?.protein_g ||
+      totals.incompleteFields?.carbs_g ||
+      totals.incompleteFields?.fats_g
+  );
 
   if (macroTotalCal <= 0) {
     return {
@@ -103,19 +194,19 @@ export function computeMacroDistribution(totals) {
       carbsPct: 0,
       fatsPct: 0,
       hasData: false,
+      hasIncompleteMacros,
     };
   }
 
+  const proteinPct = Math.round((proteinCal / macroTotalCal) * 100);
+  const carbsPct = Math.round((carbsCal / macroTotalCal) * 100);
+
   return {
-    proteinPct: Math.round((proteinCal / macroTotalCal) * 100),
-    carbsPct: Math.round((carbsCal / macroTotalCal) * 100),
-    fatsPct: Math.max(
-      0,
-      100 -
-        Math.round((proteinCal / macroTotalCal) * 100) -
-        Math.round((carbsCal / macroTotalCal) * 100)
-    ),
+    proteinPct,
+    carbsPct,
+    fatsPct: Math.max(0, 100 - proteinPct - carbsPct),
     hasData: true,
+    hasIncompleteMacros,
   };
 }
 
@@ -123,18 +214,17 @@ export function deriveApiDietTierFromNutrition(totals, entryCount) {
   if (!entryCount || entryCount === 0) {
     return 'low';
   }
-  if (totals.sugar_g > 60 || totals.sodium_mg > 2400) {
+  const sugar = totals.sugar_g ?? 0;
+  const sodium = totals.sodium_mg ?? 0;
+  if (sugar > 60 || sodium > 2400) {
     return 'high';
   }
-  if (totals.sugar_g > 36 || totals.sodium_mg > 1700) {
+  if (sugar > 36 || sodium > 1700) {
     return 'moderate';
   }
   return 'low';
 }
 
-/**
- * Validates consumed quantity and unit compatibility against the extracted label basis.
- */
 export function validatePackagedPortionInputs(label, rawQuantity, unit) {
   if (!label) {
     return { valid: false, error: 'Missing label data.' };
@@ -151,7 +241,6 @@ export function validatePackagedPortionInputs(label, rawQuantity, unit) {
     return { valid: false, error: 'Select grams (g), millilitres (ml), or servings.' };
   }
 
-  // Unit compatibility checks
   if (basis === 'per_100g') {
     if (unit === 'ml') {
       return {
@@ -230,10 +319,6 @@ export function validatePackagedPortionInputs(label, rawQuantity, unit) {
   return { valid: true, error: null, quantity: qty };
 }
 
-/**
- * Computes scaling multiplier from extracted label basis and consumed quantity/unit.
- * Preserves null ('Not Available') values rather than fabricating zeros.
- */
 export function computeMockPackagedPortion(label, rawQuantity, unit) {
   const check = validatePackagedPortionInputs(label, rawQuantity, unit);
   if (!check.valid) {

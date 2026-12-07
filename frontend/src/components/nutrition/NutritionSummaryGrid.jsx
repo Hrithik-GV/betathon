@@ -1,15 +1,30 @@
-export function NutritionSummaryGrid({ totals, macroDistribution, entryCount }) {
+function formatTotalMetric(value, decimals, unit) {
+  if (value === null || value === undefined) {
+    return { display: 'Not Available', isUnavailable: true };
+  }
+  const formatted = decimals === 0 ? Math.round(value) : Number(value).toFixed(decimals);
+  return { display: formatted, unit, isUnavailable: false };
+}
+
+export function NutritionSummaryGrid({
+  totals,
+  macroDistribution,
+  entryCount,
+  selectedDate,
+}) {
+  const incomplete = totals.incompleteFields || {};
+
   const primaryMetrics = [
-    { label: 'Total Calories', value: totals.calories, unit: 'kcal' },
-    { label: 'Protein', value: totals.protein_g.toFixed(1), unit: 'g' },
-    { label: 'Carbohydrates', value: totals.carbs_g.toFixed(1), unit: 'g' },
-    { label: 'Fats', value: totals.fats_g.toFixed(1), unit: 'g' },
+    { key: 'calories', label: 'Total Calories', decimals: 0, unit: 'kcal' },
+    { key: 'protein_g', label: 'Protein', decimals: 1, unit: 'g' },
+    { key: 'carbs_g', label: 'Carbohydrates', decimals: 1, unit: 'g' },
+    { key: 'fats_g', label: 'Total Fat', decimals: 1, unit: 'g' },
   ];
 
   const secondaryMetrics = [
-    { label: 'Dietary Fibre', value: totals.fibre_g.toFixed(1), unit: 'g' },
-    { label: 'Total Sugars', value: totals.sugar_g.toFixed(1), unit: 'g' },
-    { label: 'Sodium', value: totals.sodium_mg, unit: 'mg' },
+    { key: 'fibre_g', label: 'Dietary Fibre', decimals: 1, unit: 'g' },
+    { key: 'sugar_g', label: 'Total Sugar', decimals: 1, unit: 'g' },
+    { key: 'sodium_mg', label: 'Sodium', decimals: 0, unit: 'mg' },
   ];
 
   return (
@@ -20,7 +35,7 @@ export function NutritionSummaryGrid({ totals, macroDistribution, entryCount }) 
       {/* Top Status Strip */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#202420]/15 px-5 py-3">
         <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#595E59]">
-          Daily Intake Summary
+          Daily Intake Summary · {selectedDate}
         </span>
         <span className="font-mono text-[10px] uppercase tracking-wider text-[#7E827D]">
           {entryCount === 0
@@ -29,40 +44,71 @@ export function NutritionSummaryGrid({ totals, macroDistribution, entryCount }) 
         </span>
       </div>
 
+      {/* Incomplete Totals Banner (never counts missing values as zero) */}
+      {totals.hasIncompleteTotals && (
+        <div
+          role="status"
+          className="border-b border-[#202420]/12 bg-[#B3832D]/12 px-5 py-2 text-[11px] text-[#202420]"
+        >
+          <strong className="font-semibold text-[#9A6E1F]">Incomplete Daily Totals:</strong>{' '}
+          Some logged entries contain <span className="font-medium">Not Available</span> nutrient
+          values. Missing fields are excluded from sums rather than counted as zero.
+        </div>
+      )}
+
       {/* Primary Macros: 4-Column Hairline Grid */}
       <div className="grid grid-cols-2 border-b border-[#202420]/15 sm:grid-cols-4">
-        {primaryMetrics.map((metric, idx) => (
-          <div
-            key={metric.label}
-            className={`px-5 py-4 ${idx % 2 !== 0 ? 'border-l border-[#202420]/12' : ''} ${
-              idx >= 2 ? 'border-t border-[#202420]/12 sm:border-t-0' : ''
-            } ${idx > 0 ? 'sm:border-l sm:border-[#202420]/12' : ''}`}
-          >
-            <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]">
-              {metric.label}
+        {primaryMetrics.map((metric, idx) => {
+          const formatted = formatTotalMetric(totals[metric.key], metric.decimals, metric.unit);
+          const missingCount = incomplete[metric.key] || 0;
+
+          return (
+            <div
+              key={metric.key}
+              className={`px-5 py-4 ${idx % 2 !== 0 ? 'border-l border-[#202420]/12' : ''} ${
+                idx >= 2 ? 'border-t border-[#202420]/12 sm:border-t-0' : ''
+              } ${idx > 0 ? 'sm:border-l sm:border-[#202420]/12' : ''}`}
+            >
+              <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]">
+                {metric.label}
+              </div>
+              <div className="mt-1.5 flex items-baseline gap-1.5">
+                {formatted.isUnavailable ? (
+                  <span className="text-sm font-medium text-[#7E827D]">Not Available</span>
+                ) : (
+                  <>
+                    <span className="font-serif text-3xl font-normal tabular-nums text-[#202420]">
+                      {formatted.display}
+                    </span>
+                    <span className="text-xs text-[#595E59]">{formatted.unit}</span>
+                  </>
+                )}
+              </div>
+              {missingCount > 0 && !formatted.isUnavailable && (
+                <div className="mt-1 font-mono text-[9px] uppercase tracking-wider text-[#9A6E1F]">
+                  Partial · {missingCount} N/A
+                </div>
+              )}
             </div>
-            <div className="mt-1.5 flex items-baseline gap-1.5">
-              <span className="font-serif text-3xl font-normal tabular-nums text-[#202420]">
-                {metric.value}
-              </span>
-              <span className="text-xs text-[#595E59]">{metric.unit}</span>
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
-      {/* Macro Energy Split Bar + Secondary Nutrients */}
+      {/* Macro Energy Split + Secondary Nutrients */}
       <div className="grid grid-cols-1 border-[#202420]/15 lg:grid-cols-12">
-        {/* Macro Energy Split */}
         <div className="border-b border-[#202420]/12 bg-[#E7E5DF]/35 px-5 py-3.5 lg:col-span-5 lg:border-b-0 lg:border-r">
           <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]">
-            <span>Macronutrient Energy Split</span>
+            <span>Macronutrient Distribution</span>
             <span className="font-mono">
-              {macroDistribution.hasData ? 'kcal share' : 'No intake'}
+              {macroDistribution.hasData
+                ? macroDistribution.hasIncompleteMacros
+                  ? 'partial kcal share'
+                  : 'kcal share'
+                : 'No intake'}
             </span>
           </div>
 
-          <div className="mt-2 flex h-2 w-full overflow-hidden border border-[#202420]/15 bg-[#E7E5DF]">
+          <div className="mt-2 flex h-2.5 w-full overflow-hidden border border-[#202420]/15 bg-[#E7E5DF]">
             {macroDistribution.hasData && (
               <>
                 <div
@@ -95,29 +141,45 @@ export function NutritionSummaryGrid({ totals, macroDistribution, entryCount }) 
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="inline-block h-2 w-2 bg-[#202420]/75" aria-hidden="true" />
-              Fats <strong className="tabular-nums text-[#202420]">{macroDistribution.fatsPct}%</strong>
+              Fat <strong className="tabular-nums text-[#202420]">{macroDistribution.fatsPct}%</strong>
             </span>
           </div>
         </div>
 
         {/* Secondary Nutrients: Fibre, Sugar, Sodium */}
         <div className="grid grid-cols-3 lg:col-span-7">
-          {secondaryMetrics.map((metric, idx) => (
-            <div
-              key={metric.label}
-              className={`px-5 py-3.5 ${idx > 0 ? 'border-l border-[#202420]/12' : ''}`}
-            >
-              <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]">
-                {metric.label}
+          {secondaryMetrics.map((metric, idx) => {
+            const formatted = formatTotalMetric(totals[metric.key], metric.decimals, metric.unit);
+            const missingCount = incomplete[metric.key] || 0;
+
+            return (
+              <div
+                key={metric.key}
+                className={`px-5 py-3.5 ${idx > 0 ? 'border-l border-[#202420]/12' : ''}`}
+              >
+                <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]">
+                  {metric.label}
+                </div>
+                <div className="mt-1 flex items-baseline gap-1">
+                  {formatted.isUnavailable ? (
+                    <span className="text-xs font-medium text-[#7E827D]">Not Available</span>
+                  ) : (
+                    <>
+                      <span className="tabular-nums text-lg font-semibold text-[#202420]">
+                        {formatted.display}
+                      </span>
+                      <span className="text-[11px] text-[#595E59]">{formatted.unit}</span>
+                    </>
+                  )}
+                </div>
+                {missingCount > 0 && !formatted.isUnavailable && (
+                  <div className="mt-0.5 font-mono text-[9px] uppercase tracking-wider text-[#9A6E1F]">
+                    Partial · {missingCount} N/A
+                  </div>
+                )}
               </div>
-              <div className="mt-1 flex items-baseline gap-1">
-                <span className="tabular-nums text-lg font-semibold text-[#202420]">
-                  {metric.value}
-                </span>
-                <span className="text-[11px] text-[#595E59]">{metric.unit}</span>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </section>

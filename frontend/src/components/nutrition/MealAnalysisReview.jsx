@@ -1,7 +1,7 @@
 import { Plus, Trash2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ESTIMATION_NOTICE } from '../../services/mockNutritionService';
-import { MEAL_CATEGORIES } from '../../utilities/nutritionModel';
+import { getCurrentTimeHHMM, MEAL_CATEGORIES } from '../../utilities/nutritionModel';
 
 const NUMERIC_FIELDS = [
   { key: 'calories', label: 'Calories', unit: 'kcal', step: 1 },
@@ -20,7 +20,10 @@ export function MealAnalysisReview({ analysisResult, onConfirmItems, onCancel })
   const [mealCategory, setMealCategory] = useState(
     analysisResult?.suggestedMeal || 'lunch'
   );
+  const [mealTime, setMealTime] = useState(() => getCurrentTimeHHMM());
   const [formError, setFormError] = useState(null);
+  const [isConfirming, setIsConfirming] = useState(false);
+  const confirmLockRef = useRef(false);
 
   const totals = useMemo(() => {
     return items.reduce(
@@ -78,6 +81,8 @@ export function MealAnalysisReview({ analysisResult, onConfirmItems, onCancel })
   };
 
   const handleConfirm = () => {
+    if (confirmLockRef.current || isConfirming) return;
+
     if (items.length === 0) {
       setFormError('At least one food item is required before confirming the meal.');
       return;
@@ -117,7 +122,13 @@ export function MealAnalysisReview({ analysisResult, onConfirmItems, onCancel })
       isMockData: Boolean(analysisResult?.isMockData),
     }));
 
-    onConfirmItems(sanitized, mealCategory);
+    confirmLockRef.current = true;
+    setIsConfirming(true);
+    const saved = onConfirmItems(sanitized, mealCategory, mealTime);
+    if (!saved) {
+      confirmLockRef.current = false;
+      setIsConfirming(false);
+    }
   };
 
   return (
@@ -282,43 +293,63 @@ export function MealAnalysisReview({ analysisResult, onConfirmItems, onCancel })
         </p>
       )}
 
-      {/* Meal Slot + Confirm / Cancel */}
+      {/* Meal Slot, Time + Confirm / Cancel */}
       <div className="flex flex-wrap items-end justify-between gap-3 pt-1">
-        <div className="w-44">
-          <label
-            htmlFor="review-meal-category"
-            className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]"
-          >
-            Log Under Category
-          </label>
-          <select
-            id="review-meal-category"
-            value={mealCategory}
-            onChange={(e) => setMealCategory(e.target.value)}
-            className="mt-1 w-full border border-[#202420]/20 bg-[#F5F3ED] px-2.5 py-2 text-xs font-medium text-[#202420]"
-          >
-            {MEAL_CATEGORIES.map((cat) => (
-              <option key={cat.id} value={cat.id}>
-                {cat.label}
-              </option>
-            ))}
-          </select>
+        <div className="flex flex-wrap items-end gap-2.5">
+          <div className="w-40">
+            <label
+              htmlFor="review-meal-category"
+              className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]"
+            >
+              Log Under Category
+            </label>
+            <select
+              id="review-meal-category"
+              value={mealCategory}
+              onChange={(e) => setMealCategory(e.target.value)}
+              className="mt-1 w-full border border-[#202420]/20 bg-[#F5F3ED] px-2.5 py-2 text-xs font-medium text-[#202420]"
+            >
+              {MEAL_CATEGORIES.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="w-28">
+            <label
+              htmlFor="review-meal-time"
+              className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]"
+            >
+              Meal Time
+            </label>
+            <input
+              id="review-meal-time"
+              type="time"
+              value={mealTime}
+              onChange={(e) => setMealTime(e.target.value)}
+              className="mt-1 w-full border border-[#202420]/20 bg-[#F5F3ED] px-2 py-1.5 text-xs tabular-nums text-[#202420]"
+            />
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
           <button
             type="button"
+            disabled={isConfirming}
             onClick={onCancel}
-            className="border border-[#202420]/20 bg-[#F5F3ED] px-3.5 py-2 text-xs font-medium text-[#202420] hover:bg-[#E7E5DF]"
+            className="border border-[#202420]/20 bg-[#F5F3ED] px-3.5 py-2 text-xs font-medium text-[#202420] hover:bg-[#E7E5DF] disabled:opacity-50"
           >
             Cancel
           </button>
           <button
             type="button"
+            disabled={isConfirming}
             onClick={handleConfirm}
-            className="border border-[#48634D] bg-[#48634D] px-4 py-2 text-xs font-medium text-[#F5F3ED] transition-colors hover:border-[#202420] hover:bg-[#202420]"
+            className="border border-[#48634D] bg-[#48634D] px-4 py-2 text-xs font-medium text-[#F5F3ED] transition-colors hover:border-[#202420] hover:bg-[#202420] disabled:opacity-50"
           >
-            Confirm & Log Meal
+            {isConfirming ? 'Saving…' : 'Confirm & Log Meal'}
           </button>
         </div>
       </div>

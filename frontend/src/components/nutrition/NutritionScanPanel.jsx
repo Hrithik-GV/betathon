@@ -6,6 +6,7 @@ import {
   MOCK_PACKAGED_LABEL_PRESETS,
 } from '../../services/mockNutritionService';
 import { ImageUploader } from '../common/ImageUploader';
+import { ManualEntryPanel } from './ManualEntryPanel';
 import { MealAnalysisReview } from './MealAnalysisReview';
 import { PackagedLabelReview } from './PackagedLabelReview';
 
@@ -248,5 +249,8 @@ function NutritionScanPanelInner({ mode }) {
 export function NutritionScanPanel() {
   const { activeScanMode } = useNutrition();
   if (!activeScanMode) return null;
+  if (activeScanMode === 'manual') {
+    return <ManualEntryPanel />;
+  }
   return <NutritionScanPanelInner key={activeScanMode} mode={activeScanMode} />;
 }

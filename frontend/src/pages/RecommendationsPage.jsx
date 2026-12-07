@@ -16,7 +16,7 @@ export function RecommendationsPage() {
       label: 'Nutrition Log',
       value:
         entries.length > 0
-          ? `${totals.calories} kcal (${entries.length} logged)`
+          ? `${totals.calories !== null ? `${totals.calories} kcal` : 'Partial'} (${entries.length} logged)`
           : 'Empty (0 entries)',
     },
     { label: 'Stress Level', value: habits.stress_level },
