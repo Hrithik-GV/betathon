@@ -8,9 +8,11 @@
     "userInterfaceStyle": "light",
     "backgroundColor": "#F5F3ED",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.bodyverse.app"
     },
     "android": {
+      "package": "com.bodyverse.app",
       "adaptiveIcon": {
         "backgroundColor": "#F5F3ED",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -24,6 +26,15 @@
     "plugins": [
       "expo-font",
       "expo-asset",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#F5F3ED"
+        }
+      ],
       [
         "expo-sensors",
         {
