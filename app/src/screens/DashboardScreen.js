@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { LifestyleControlsPanel } from '../components/controls/LifestyleControlsPanel';
 import { OrganInsightsPanel } from '../components/insights/OrganInsightsPanel';
 import { ScreenLayout } from '../components/layout/ScreenLayout';
@@ -12,14 +12,19 @@ import { HumanViewport } from '../components/viewport/HumanViewport';
  */
 export function DashboardScreen() {
   const scrollRef = useRef(null);
+  const [scrollEnabled, setScrollEnabled] = useState(true);
 
   const handleFocusOrgan = () => {
     scrollRef.current?.scrollTo({ y: 0, animated: true });
   };
 
   return (
-    <ScreenLayout scrollRef={scrollRef} withKeyboardAvoiding>
-      <HumanViewport />
+    <ScreenLayout
+      scrollRef={scrollRef}
+      scrollEnabled={scrollEnabled}
+      withKeyboardAvoiding
+    >
+      <HumanViewport onInteractionChange={(active) => setScrollEnabled(!active)} />
       <LifestyleControlsPanel />
       <OrganInsightsPanel onFocusOrgan={handleFocusOrgan} />
       <RecommendationsSection />

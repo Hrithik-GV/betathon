@@ -7,6 +7,7 @@ import { HeaderBar } from '../layout/HeaderBar';
 export function ScreenLayout({
   children,
   scrollRef,
+  scrollEnabled = true,
   withKeyboardAvoiding = false,
 }) {
   const scrollBody = (
@@ -14,6 +15,7 @@ export function ScreenLayout({
       ref={scrollRef}
       style={styles.scroll}
       contentContainerStyle={styles.content}
+      scrollEnabled={scrollEnabled}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >

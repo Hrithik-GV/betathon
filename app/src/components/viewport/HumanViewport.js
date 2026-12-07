@@ -1,14 +1,63 @@
+import { useIsFocused } from '@react-navigation/native';
+import { Canvas } from '@react-three/fiber/native';
 import { Crosshair, Maximize2, Pause, Play, RotateCcw } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  AppState,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import Svg, { Defs, Path, Pattern, Rect } from 'react-native-svg';
+import { useHumanGlb } from '../../hooks/useHumanGlb';
 import { useLifestyle } from '../../hooks/useLifestyle';
 import { COLORS, FONTS, SPACING } from '../../theme/tokens';
 import { IMPACT_CATEGORIES_LIST, getImpactMeta } from '../../utils/formatters';
 import { ORGANS_CATALOG } from '../../utils/organModel';
+import { CameraRig } from './CameraRig';
+import { HumanGlbModel } from './HumanGlbModel';
 import { ModelErrorBoundary } from './ModelErrorBoundary';
-import { SpecimenStage } from './SpecimenStage';
 
-export function HumanViewport() {
+const HUMAN_BODY_GLB = require('../../../assets/models/human-body.glb');
+
+function MuseumPedestal() {
+  return (
+    <group position={[0, 0, 0]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.002, 0]} receiveShadow>
+        <circleGeometry args={[0.52, 48]} />
+        <meshStandardMaterial color="#DFDDD6" roughness={0.96} metalness={0} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.001, 0]} receiveShadow>
+        <planeGeometry args={[4, 4]} />
+        <shadowMaterial transparent opacity={0.14} />
+      </mesh>
+    </group>
+  );
+}
+
+function SpecimenGridBackdrop() {
+  return (
+    <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width="100%" height="100%">
+      <Defs>
+        <Pattern id="bvSpecimenGrid" width="32" height="32" patternUnits="userSpaceOnUse">
+          <Path
+            d="M 32 0 L 0 0 0 32"
+            fill="none"
+            stroke="rgba(32, 36, 32, 0.045)"
+            strokeWidth="1"
+          />
+        </Pattern>
+      </Defs>
+      <Rect width="100%" height="100%" fill={COLORS.stone} />
+      <Rect width="100%" height="100%" fill="url(#bvSpecimenGrid)" />
+    </Svg>
+  );
+}
+
+export function HumanViewport({ onInteractionChange }) {
   const {
     analysis,
     isAnalyzing,
@@ -22,8 +71,38 @@ export function HumanViewport() {
     setVisualizationMode,
   } = useLifestyle();
 
+  const isScreenFocused = useIsFocused();
+  const [isAppActive, setIsAppActive] = useState(AppState.currentState === 'active');
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      setIsAppActive(nextState === 'active');
+    });
+    return () => sub.remove();
+  }, []);
+
+  const isRenderActive = isScreenFocused && isAppActive;
+
+  const { gltf, isLoading: isModelLoading, error: loadError, retry: retryModel } =
+    useHumanGlb(HUMAN_BODY_GLB);
+
+  const [resetSignal, setResetSignal] = useState(0);
   const [autoRotate, setAutoRotate] = useState(false);
   const [renderError, setRenderError] = useState(null);
+  const [sceneMeta, setSceneMeta] = useState({
+    inspection: null,
+    organBounds: null,
+  });
+
+  // Shared touch gesture refs for smooth orbit + pinch-to-zoom without React re-renders
+  const gestureDeltaRef = useRef({ theta: 0, phi: 0, zoom: 0 });
+  const isGestureActiveRef = useRef(false);
+  const touchStateRef = useRef({
+    lastX: 0,
+    lastY: 0,
+    lastPinchDist: 0,
+    totalDragDist: 0,
+  });
 
   const organList = useMemo(
     () =>
@@ -43,13 +122,94 @@ export function HumanViewport() {
       ? getImpactMeta(analysis.overallCategory)
       : getImpactMeta('normal');
 
+  const handleSceneInspected = useCallback(({ inspection, organBounds }) => {
+    setSceneMeta({ inspection, organBounds });
+  }, []);
+
   const handleReturnOverview = () => {
     clearSelectedOrgan();
+    setResetSignal((n) => n + 1);
   };
 
-  const handleSelectOrganAndFocus = (organId) => {
-    setSelectedOrganId(organId, true);
+  const handleSelectOrganAndFocus = useCallback(
+    (organId) => {
+      setSelectedOrganId(organId, true);
+    },
+    [setSelectedOrganId]
+  );
+
+  const handleTouchStart = (e) => {
+    onInteractionChange?.(true);
+    const touches = e.nativeEvent.touches || [];
+    isGestureActiveRef.current = false;
+    touchStateRef.current.totalDragDist = 0;
+
+    if (touches.length >= 2) {
+      const dx = touches[1].pageX - touches[0].pageX;
+      const dy = touches[1].pageY - touches[0].pageY;
+      touchStateRef.current.lastPinchDist = Math.hypot(dx, dy);
+      isGestureActiveRef.current = true;
+    } else if (touches.length === 1) {
+      touchStateRef.current.lastX = touches[0].pageX;
+      touchStateRef.current.lastY = touches[0].pageY;
+    }
   };
+
+  const handleTouchMove = (e) => {
+    const touches = e.nativeEvent.touches || [];
+
+    if (touches.length >= 2) {
+      const dx = touches[1].pageX - touches[0].pageX;
+      const dy = touches[1].pageY - touches[0].pageY;
+      const dist = Math.hypot(dx, dy);
+      if (touchStateRef.current.lastPinchDist > 0) {
+        const deltaDist = dist - touchStateRef.current.lastPinchDist;
+        gestureDeltaRef.current.zoom += deltaDist * 0.0045;
+      }
+      touchStateRef.current.lastPinchDist = dist;
+      isGestureActiveRef.current = true;
+      return;
+    }
+
+    if (touches.length === 1) {
+      const x = touches[0].pageX;
+      const y = touches[0].pageY;
+      const dx = x - touchStateRef.current.lastX;
+      const dy = y - touchStateRef.current.lastY;
+
+      touchStateRef.current.lastX = x;
+      touchStateRef.current.lastY = y;
+      touchStateRef.current.totalDragDist += Math.hypot(dx, dy);
+
+      if (touchStateRef.current.totalDragDist > 6) {
+        isGestureActiveRef.current = true;
+        gestureDeltaRef.current.theta += dx * 0.008;
+        gestureDeltaRef.current.phi += dy * 0.0065;
+      }
+    }
+  };
+
+  const handleTouchEnd = (e) => {
+    const remaining = e.nativeEvent.touches || [];
+    if (remaining.length === 1) {
+      touchStateRef.current.lastX = remaining[0].pageX;
+      touchStateRef.current.lastY = remaining[0].pageY;
+      touchStateRef.current.lastPinchDist = 0;
+    }
+    if (remaining.length === 0) {
+      onInteractionChange?.(false);
+      setTimeout(() => {
+        isGestureActiveRef.current = false;
+      }, 40);
+    }
+  };
+
+  const hasIndependentOrgans = sceneMeta.inspection
+    ? sceneMeta.inspection.hasInteractiveOrgans
+    : true;
+
+  const modelError = loadError || renderError;
+  const selectedTooltipMeta = selectedOrgan ? getImpactMeta(selectedOrgan.status) : null;
 
   return (
     <View style={styles.viewport}>
@@ -206,33 +366,121 @@ export function HumanViewport() {
         </View>
       </View>
 
-      {/* Specimen Canvas */}
-      <View style={styles.canvasWrap}>
-        {renderError ? (
-          <View style={styles.renderErrorBanner}>
-            <Text style={styles.renderErrorText}>
-              Model render issue ({renderError}) — showing fallback geometry.
+      {/* Interactive 3D Specimen Canvas */}
+      <View
+        style={styles.canvasWrap}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchEnd}
+      >
+        <SpecimenGridBackdrop />
+
+        {/* Subtle gesture & pause indicator */}
+        <View pointerEvents="none" style={styles.canvasTopOverlay}>
+          <Text style={styles.gestureHint}>DRAG TO ROTATE · PINCH TO ZOOM · TAP ORGAN</Text>
+          {!isRenderActive ? (
+            <Text style={styles.pausedBadge}>PAUSED</Text>
+          ) : null}
+        </View>
+
+        {/* Native floating organ tooltip (replaces @react-three/drei <Html>) */}
+        {selectedOrgan && selectedTooltipMeta ? (
+          <View pointerEvents="none" style={styles.floatingTooltip}>
+            <Text style={styles.tooltipName}>{selectedOrgan.name.toUpperCase()}</Text>
+            <Text style={styles.tooltipSep}> | </Text>
+            <Text style={[styles.tooltipStatus, { color: selectedTooltipMeta.hex }]}>
+              {selectedTooltipMeta.shortLabel}
             </Text>
           </View>
         ) : null}
 
-        <ModelErrorBoundary
-          onError={(msg) => setRenderError(msg)}
-          fallback={
-            <View style={styles.fallbackBox}>
-              <Text style={styles.fallbackText}>Unable to initialize specimen viewport.</Text>
+        {isModelLoading ? (
+          <View style={styles.statusOverlay}>
+            <View style={styles.statusCard}>
+              <ActivityIndicator size="small" color={COLORS.forest} />
+              <Text style={styles.statusCardEyebrow}>LOADING HUMAN-BODY.GLB</Text>
+              <Text style={styles.statusCardSub}>Preparing 3D anatomical twin…</Text>
             </View>
-          }
-        >
-          <SpecimenStage
-            organs={organList}
-            selectedOrganId={selectedOrganId}
-            cameraView={cameraView}
-            visualizationMode={visualizationMode}
-            autoRotate={autoRotate}
-            onSelectOrgan={handleSelectOrganAndFocus}
-          />
-        </ModelErrorBoundary>
+          </View>
+        ) : null}
+
+        {modelError ? (
+          <View style={styles.statusOverlay}>
+            <View style={styles.errorCard}>
+              <Text style={styles.errorTitle}>Unable to Render 3D Specimen</Text>
+              <Text style={styles.errorDetail}>{modelError}</Text>
+              <Pressable
+                onPress={() => {
+                  setRenderError(null);
+                  retryModel();
+                }}
+                style={styles.retryModelBtn}
+              >
+                <Text style={styles.retryModelText}>RETRY MODEL</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+
+        {gltf && !hasIndependentOrgans && !modelError ? (
+          <View style={styles.unmappedBanner}>
+            <Text style={styles.unmappedText}>
+              Loaded GLB has no independent mapped organ meshes; displaying whole specimen.
+            </Text>
+          </View>
+        ) : null}
+
+        {gltf && !modelError ? (
+          <ModelErrorBoundary
+            onError={(msg) => setRenderError(msg)}
+            fallback={null}
+          >
+            <Canvas
+              shadows
+              frameloop={isRenderActive ? 'always' : 'never'}
+              camera={{ position: [0, 0.96, 2.55], fov: 38, near: 0.1, far: 25 }}
+              dpr={[1, 1.5]}
+              gl={{ antialias: true, powerPreference: 'high-performance', alpha: true }}
+              style={styles.r3fCanvas}
+            >
+              <ambientLight intensity={0.78} color="#FAF8F2" />
+              <hemisphereLight args={['#FFFDF8', '#D8D4CA', 0.45]} />
+              <directionalLight
+                position={[2.4, 4.2, 2.8]}
+                intensity={1.05}
+                color="#FFFDF7"
+                castShadow
+                shadow-mapSize={[512, 512]}
+                shadow-bias={-0.0004}
+              />
+              <directionalLight position={[-2.2, 1.8, -2.0]} intensity={0.4} color="#ECE8DE" />
+
+              <MuseumPedestal />
+
+              <Suspense fallback={null}>
+                <HumanGlbModel
+                  gltf={gltf}
+                  organs={organList}
+                  selectedOrganId={selectedOrganId}
+                  visualizationMode={visualizationMode}
+                  isGestureActiveRef={isGestureActiveRef}
+                  onSelectOrgan={handleSelectOrganAndFocus}
+                  onSceneInspected={handleSceneInspected}
+                />
+              </Suspense>
+
+              <CameraRig
+                cameraView={cameraView}
+                selectedOrgan={selectedOrgan}
+                organBounds={sceneMeta.organBounds}
+                autoRotate={autoRotate}
+                resetSignal={resetSignal}
+                gestureDeltaRef={gestureDeltaRef}
+              />
+            </Canvas>
+          </ModelErrorBoundary>
+        ) : null}
       </View>
 
       {/* Visible Impact Legend */}
@@ -251,7 +499,7 @@ export function HumanViewport() {
         <Text style={styles.reliefNote}>Selected organ highlighted in light relief</Text>
       </View>
 
-      {/* Alternative Organ Selection Strip */}
+      {/* Alternative Organ Selection Strip Outside 3D Canvas */}
       <View style={styles.organStrip}>
         <View style={styles.organPills}>
           <Pressable
@@ -292,7 +540,11 @@ export function HumanViewport() {
         <View style={styles.specimenFooterMeta}>
           <Maximize2 size={10} color={COLORS.inkMuted} />
           <Text style={styles.specimenFooterText}>
-            HUMAN-BODY.GLB BUNDLED · PLACEHOLDER SILHOUETTE
+            {isModelLoading
+              ? 'LOADING HUMAN-BODY.GLB…'
+              : gltf
+                ? `HUMAN-BODY.GLB (${sceneMeta.inspection?.allMeshNames?.length ?? 0} MESHES)`
+                : 'SPECIMEN UNAVAILABLE'}
           </Text>
         </View>
       </View>
@@ -381,31 +633,153 @@ const styles = StyleSheet.create({
     color: COLORS.ivory,
   },
   canvasWrap: {
+    height: 410,
     position: 'relative',
     backgroundColor: COLORS.stone,
+    overflow: 'hidden',
   },
-  renderErrorBanner: {
-    margin: SPACING.sm,
+  r3fCanvas: {
+    flex: 1,
+  },
+  canvasTopOverlay: {
+    position: 'absolute',
+    top: 8,
+    left: 10,
+    right: 10,
+    zIndex: 10,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  gestureHint: {
+    fontFamily: FONTS.mono,
+    fontSize: 8.5,
+    letterSpacing: 0.7,
+    color: COLORS.inkMuted,
+    backgroundColor: COLORS.ivoryOverlay,
+    borderWidth: 1,
+    borderColor: COLORS.rule,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  pausedBadge: {
+    fontFamily: FONTS.mono,
+    fontSize: 8.5,
+    letterSpacing: 0.7,
+    color: COLORS.goldText,
+    backgroundColor: COLORS.ivoryOverlay,
+    borderWidth: 1,
+    borderColor: COLORS.rule,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  floatingTooltip: {
+    position: 'absolute',
+    bottom: 12,
+    alignSelf: 'center',
+    zIndex: 15,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: COLORS.ruleStrong,
+    backgroundColor: COLORS.ivory,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  tooltipName: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 10,
+    letterSpacing: 0.6,
+    color: COLORS.ink,
+  },
+  tooltipSep: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 10,
+    color: COLORS.ruleStrong,
+  },
+  tooltipStatus: {
+    fontFamily: FONTS.sansMedium,
+    fontSize: 10,
+  },
+  statusOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 20,
+    backgroundColor: COLORS.stoneOverlay,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: SPACING.lg,
+  },
+  statusCard: {
+    borderWidth: 1,
+    borderColor: COLORS.ruleStrong,
+    backgroundColor: COLORS.ivory,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    alignItems: 'center',
+    gap: 6,
+  },
+  statusCardEyebrow: {
+    fontFamily: FONTS.mono,
+    fontSize: 10,
+    letterSpacing: 1.2,
+    color: COLORS.inkMuted,
+  },
+  statusCardSub: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 11.5,
+    color: COLORS.ink,
+  },
+  errorCard: {
+    borderWidth: 1,
+    borderColor: COLORS.rustBorder,
+    backgroundColor: COLORS.ivory,
+    padding: SPACING.lg,
+    alignItems: 'center',
+    gap: 8,
+    maxWidth: 300,
+  },
+  errorTitle: {
+    fontFamily: FONTS.serifMedium,
+    fontSize: 16,
+    color: COLORS.ink,
+  },
+  errorDetail: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 11,
+    lineHeight: 16,
+    color: COLORS.rust,
+    textAlign: 'center',
+  },
+  retryModelBtn: {
+    borderWidth: 1,
+    borderColor: COLORS.ink,
+    backgroundColor: COLORS.ink,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    marginTop: 4,
+  },
+  retryModelText: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 10,
+    letterSpacing: 0.9,
+    color: COLORS.ivory,
+  },
+  unmappedBanner: {
+    position: 'absolute',
+    top: 34,
+    left: 10,
+    right: 10,
+    zIndex: 12,
     borderWidth: 1,
     borderColor: COLORS.rustBorder,
     backgroundColor: COLORS.ivory,
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
-  renderErrorText: {
+  unmappedText: {
     fontFamily: FONTS.sansRegular,
     fontSize: 11,
     color: COLORS.rust,
-  },
-  fallbackBox: {
-    height: 300,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  fallbackText: {
-    fontFamily: FONTS.sansRegular,
-    fontSize: 12,
-    color: COLORS.inkMuted,
   },
   legendBar: {
     borderTopWidth: 1,
