@@ -1,6 +1,8 @@
-import { ArrowLeft, Focus, Loader2 } from 'lucide-react-native';
+import { ArrowLeft, Focus, Loader2, Play, RotateCcw, Square, Volume2, VolumeX } from 'lucide-react-native';
+import { useCallback, useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import { useVoiceNarration } from '../../hooks/useVoiceNarration';
 import { useLifestyle } from '../../hooks/useLifestyle';
 import { COLORS, FONTS, SPACING } from '../../theme/tokens';
 import { getImpactMeta } from '../../utils/formatters';
@@ -30,6 +32,35 @@ export function OrganInsightsPanel({ onFocusOrgan }) {
         : 'DEMO MODE (BACKEND OFFLINE) · ILLUSTRATIVE SIMULATION';
 
   const selectedImpact = selectedOrgan ? getImpactMeta(selectedOrgan.status) : null;
+
+  const narrationText = useMemo(() => {
+    if (!analysis) return '';
+    if (selectedOrgan) {
+      return `${selectedOrgan.fullName}. Educational impact score ${selectedOrgan.impact_score} out of 100. ${selectedOrgan.explanation}`;
+    }
+    return `Whole-body educational lifestyle score ${analysis.overall_score} out of 100. ${analysis.summary}`;
+  }, [analysis, selectedOrgan]);
+
+  const handleSyncCameraWithSpeech = useCallback(() => {
+    if (selectedOrganId) {
+      setCameraView('focused');
+    } else {
+      setCameraView('anterior');
+    }
+  }, [selectedOrganId, setCameraView]);
+
+  const {
+    isSpeaking,
+    isMuted,
+    speechError,
+    play: playNarration,
+    stop: stopNarration,
+    replay: replayNarration,
+    toggleMute,
+  } = useVoiceNarration({
+    text: narrationText,
+    onBeforeSpeak: handleSyncCameraWithSpeech,
+  });
 
   const handleFocus = () => {
     setCameraView('focused');
@@ -94,6 +125,91 @@ export function OrganInsightsPanel({ onFocusOrgan }) {
           </SpinningIcon>
         ) : null}
       </View>
+
+      {/* Voice Narration Controls (Expo Speech) */}
+      {analysis ? (
+        <View style={styles.narrationBar}>
+          <View style={styles.narrationLabelWrap}>
+            {isMuted ? (
+              <VolumeX size={12} color={COLORS.inkMuted} />
+            ) : (
+              <Volume2 size={12} color={isSpeaking ? COLORS.forest : COLORS.inkMuted} />
+            )}
+            <Text style={styles.narrationLabel}>
+              {isSpeaking
+                ? 'NARRATING EXPLANATION…'
+                : isMuted
+                  ? 'VOICE MUTED'
+                  : selectedOrgan
+                    ? `VOICE · ${selectedOrgan.name.toUpperCase()}`
+                    : 'VOICE · OVERVIEW'}
+            </Text>
+          </View>
+
+          <View style={styles.narrationControls}>
+            <Pressable
+              onPress={isSpeaking ? stopNarration : playNarration}
+              accessibilityLabel={isSpeaking ? 'Stop narration' : 'Play narration'}
+              style={({ pressed }) => [
+                styles.narrationBtn,
+                isSpeaking && styles.narrationBtnActive,
+                pressed && styles.actionBtnPressed,
+              ]}
+            >
+              {isSpeaking ? (
+                <Square size={10} color={COLORS.ivory} />
+              ) : (
+                <Play size={10} color={COLORS.ink} />
+              )}
+              <Text
+                style={[
+                  styles.narrationBtnText,
+                  isSpeaking && styles.narrationBtnTextActive,
+                ]}
+              >
+                {isSpeaking ? 'Stop' : 'Play'}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={replayNarration}
+              accessibilityLabel="Replay narration"
+              style={({ pressed }) => [
+                styles.narrationBtn,
+                pressed && styles.actionBtnPressed,
+              ]}
+            >
+              <RotateCcw size={10} color={COLORS.ink} />
+              <Text style={styles.narrationBtnText}>Replay</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={toggleMute}
+              accessibilityLabel={isMuted ? 'Unmute narration' : 'Mute narration'}
+              style={({ pressed }) => [
+                styles.narrationBtn,
+                isMuted && styles.narrationBtnMuted,
+                pressed && styles.actionBtnPressed,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.narrationBtnText,
+                  isMuted && styles.narrationBtnTextActive,
+                ]}
+              >
+                {isMuted ? 'Unmute' : 'Mute'}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+
+      {speechError ? (
+        <View style={styles.speechErrorBanner}>
+          <Text style={styles.speechErrorText}>{speechError}</Text>
+        </View>
+      ) : null}
 
       {!analysis && analysisError ? (
         <View style={styles.errorState}>
@@ -368,6 +484,72 @@ const styles = StyleSheet.create({
     fontSize: 9,
     letterSpacing: 1.0,
     flexShrink: 1,
+  },
+  narrationBar: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.ruleDivider,
+    backgroundColor: COLORS.ivory,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: 7,
+  },
+  narrationLabelWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  narrationLabel: {
+    fontFamily: FONTS.mono,
+    fontSize: 9,
+    letterSpacing: 0.9,
+    color: COLORS.inkMuted,
+  },
+  narrationControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  narrationBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1,
+    borderColor: COLORS.ruleMid,
+    backgroundColor: COLORS.ivory,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  narrationBtnActive: {
+    borderColor: COLORS.forest,
+    backgroundColor: COLORS.forest,
+  },
+  narrationBtnMuted: {
+    borderColor: COLORS.ink,
+    backgroundColor: COLORS.ink,
+  },
+  narrationBtnText: {
+    fontFamily: FONTS.sansMedium,
+    fontSize: 10.5,
+    color: COLORS.ink,
+  },
+  narrationBtnTextActive: {
+    color: COLORS.ivory,
+  },
+  speechErrorBanner: {
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.ruleDivider,
+    backgroundColor: COLORS.rustSoft,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: 5,
+  },
+  speechErrorText: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 10.5,
+    color: COLORS.rust,
   },
   loadingState: {
     flexDirection: 'row',

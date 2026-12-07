@@ -1,6 +1,7 @@
-import { AlertCircle, Loader2, RotateCcw } from 'lucide-react-native';
+import { AlertCircle, Footprints, Loader2, RotateCcw } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLifestyle } from '../../hooks/useLifestyle';
+import { useStepCounter } from '../../hooks/useStepCounter';
 import { COLORS, FONTS, SPACING } from '../../theme/tokens';
 import {
   ALCOHOL_OPTIONS,
@@ -38,6 +39,7 @@ export function LifestyleControlsPanel({ onAfterAnalyze }) {
   } = useLifestyle();
 
   const sliderByKey = Object.fromEntries(SLIDER_CONTROLS.map((c) => [c.key, c]));
+  const stepCounter = useStepCounter();
 
   const handleAnalyze = async () => {
     const ok = await analyzeLifestyle();
@@ -144,6 +146,51 @@ export function LifestyleControlsPanel({ onAfterAnalyze }) {
           onNumericInput={updateNumericDraft}
           onNumericBlur={commitNumericDraft}
         />
+
+        {/* Optional Native Step Counter (Expo Sensors) -> maps to existing exercise_minutes */}
+        <View style={styles.stepSensorBox}>
+          <View style={styles.stepTopRow}>
+            <View style={styles.stepTitleRow}>
+              <Footprints size={12} color={COLORS.inkMuted} />
+              <Text style={styles.stepTitle}>DEVICE STEP SENSOR (OPTIONAL)</Text>
+            </View>
+            {stepCounter.status === 'active' ? (
+              <Pressable onPress={stepCounter.disable} style={styles.stepLinkBtn}>
+                <Text style={styles.stepLinkText}>Stop</Text>
+              </Pressable>
+            ) : (
+              <Pressable
+                disabled={isAnalyzing || stepCounter.status === 'requesting'}
+                onPress={stepCounter.enable}
+                style={styles.stepActionBtn}
+              >
+                <Text style={styles.stepActionText}>
+                  {stepCounter.status === 'requesting' ? 'Checking…' : 'Sync Steps'}
+                </Text>
+              </Pressable>
+            )}
+          </View>
+
+          {stepCounter.status === 'active' ? (
+            <View style={styles.stepActiveRow}>
+              <Text style={styles.stepMetric}>
+                {stepCounter.steps.toLocaleString()} steps · ~{stepCounter.estimatedMinutes} min est.
+              </Text>
+              <Pressable
+                disabled={isAnalyzing}
+                onPress={() => updateHabit('exercise_minutes', stepCounter.estimatedMinutes)}
+                style={styles.stepApplyBtn}
+              >
+                <Text style={styles.stepApplyText}>Apply to Activity</Text>
+              </Pressable>
+            </View>
+          ) : null}
+
+          <Text style={styles.stepNote}>
+            {stepCounter.statusNote ||
+              'Educational estimate (~100 steps ≈ 1 active min). Does not modify backend schema.'}
+          </Text>
+        </View>
 
         <SegmentedField
           index="04"
@@ -499,5 +546,83 @@ const styles = StyleSheet.create({
   },
   disabled: {
     opacity: 0.5,
+  },
+  stepSensorBox: {
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.ruleSubtle,
+    backgroundColor: COLORS.stoneHeader,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    gap: 5,
+  },
+  stepTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  stepTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  stepTitle: {
+    fontFamily: FONTS.mono,
+    fontSize: 9,
+    letterSpacing: 0.8,
+    color: COLORS.inkMuted,
+  },
+  stepActionBtn: {
+    borderWidth: 1,
+    borderColor: COLORS.ruleMid,
+    backgroundColor: COLORS.ivory,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  stepActionText: {
+    fontFamily: FONTS.sansMedium,
+    fontSize: 10.5,
+    color: COLORS.ink,
+  },
+  stepLinkBtn: {
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+  },
+  stepLinkText: {
+    fontFamily: FONTS.sansMedium,
+    fontSize: 10.5,
+    color: COLORS.rust,
+    textDecorationLine: 'underline',
+  },
+  stepActiveRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingTop: 2,
+  },
+  stepMetric: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 11,
+    color: COLORS.forest,
+    fontVariant: ['tabular-nums'],
+  },
+  stepApplyBtn: {
+    borderWidth: 1,
+    borderColor: COLORS.forest,
+    backgroundColor: COLORS.forest,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  stepApplyText: {
+    fontFamily: FONTS.sansMedium,
+    fontSize: 10,
+    color: COLORS.ivory,
+  },
+  stepNote: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 10,
+    lineHeight: 14,
+    color: COLORS.inkMuted,
   },
 });

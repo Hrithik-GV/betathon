@@ -18,6 +18,8 @@ This document tracks the migration of the **BODYVERSE** web application (`fronte
 | Icons & Brand Mark | `lucide-react` + `public/favicon.svg` | `lucide-react-native` + `react-native-svg` (`BrandMark.js`) | **Done** |
 | Animations | `framer-motion` (`AnimatePresence`, `motion.div`, Tailwind `animate-spin`) | `react-native-reanimated` (`FadeIn`/`FadeOut`, `SpinningIcon`) + Three.js `useFrame` organ pulse | **Done** |
 | 3D Specimen Engine | `three` + `@react-three/fiber` + `@react-three/drei` (`human-body.glb`) | `@react-three/fiber/native` + `expo-gl` + `three` (`GLTFLoader`) + Expo SDK 58 `File`/`Paths` texture polyfills | **Done** |
+| Voice Narration | Not present in `frontend/` | `expo-speech` (`useVoiceNarration.js` + `OrganInsightsPanel.js`) | **Done (Mobile Enhancement)** |
+| Device Step Counter | Not present in `frontend/` | `expo-sensors` `Pedometer` (`useStepCounter.js` + `LifestyleControlsPanel.js`) | **Done (Mobile Enhancement)** |
 
 ---
 
@@ -29,45 +31,40 @@ All existing FastAPI endpoints are integrated directly in `app/src/services/apiC
 |---|---|---|---|---|---|
 | `/` | `GET` | Service status & API version | `{ message, version }` | **Integrated** (`fetchBackendRootInfo`) | Verified `200 OK` against live FastAPI |
 | `/api/health` | `GET` | Startup & manual backend availability probe (`probeBackend`) | `{ status: "healthy", service: "bodyverse-backend" }` | **Integrated** (`checkBackendHealth`) | Verified `200 OK` against live FastAPI |
-| `/api/lifestyle/analyze` | `POST` | Deterministic lifestyle rule evaluation, organ visualization metadata & Gemini/fallback explanations | Strict 8-field `LifestyleInput` (`extra="forbid"`) → `LifestyleAnalysis` (`overall_score`, `organs`, `summary`, `recommendations`, `motivational_message`, `ai_source`, `disclaimer`) | **Integrated** (`fetchBackendLifestyleAnalysis`) | Verified `200 OK` across all 4 presets (`PRE-01`–`PRE-04`) and `422` validation against live FastAPI |
-
-### Environment & Security Configuration
-- **Env Var:** `EXPO_PUBLIC_API_URL` (documented in `app/.env.example`, no secrets stored).
-- **URL Resolution (`src/utils/env.js`):**
-  1. Uses explicit `EXPO_PUBLIC_API_URL` (supports local LAN `http://<LAN_IP>:8000` or deployed HTTPS URL).
-  2. Falls back to `EXPO_PUBLIC_API_BASE_URL` if set.
-  3. Auto-detects the developer computer's LAN IP from Expo `Constants.expoConfig?.hostUri` when running on a physical device.
-  4. Maps Android emulator to `http://10.0.2.2:8000` and iOS/Web to `http://localhost:8000`.
-- **Error & Fallback Guarantees:**
-  - When the FastAPI backend is reachable, failed API requests (`422`, `500`, `TIMEOUT`, `NETWORK_ERROR`) never fabricate physiological results and never silently fall back to mock data; explicit error, retry (`Retry Backend`), and optional offline Demo Mode controls are presented.
-  - While `analysis === null` (loading or startup error), `HumanViewport`, `OrganInsightsPanel`, and `RecommendationsScreen` display neutral awaiting/error states rather than placeholder organ scores.
-  - `backend/` secrets (such as `GEMINI_API_KEY`) remain strictly server-side.
+| `/api/lifestyle/analyze` | `POST` | Deterministic lifestyle rule evaluation, organ visualization metadata & Gemini/fallback explanations | Strict 8-field `LifestyleInput` (`extra="forbid"`) → `LifestyleAnalysis` | **Integrated** (`fetchBackendLifestyleAnalysis`) | Verified `200 OK` across all 4 presets (`PRE-01`–`PRE-04`) and `422` validation |
 
 ---
 
-## 3. Feature-by-Feature Migration Matrix
+## 3. Feature-by-Feature Migration & Audit Matrix
 
-| Website Feature & Source | Mobile Equivalent | Status | Notes |
+### Implemented Features
+| Feature | Source / Mobile Equivalent | Status | Notes |
 |---|---|---|---|
-| **Global State & Guards** (`LifestyleContext.jsx`, `useLifestyle.js`) | `src/context/LifestyleContext.js`, `src/hooks/useLifestyle.js` | **Done** | Preserves request sequence IDs, `AbortController` cancellation, duplicate-submission prevention, and pending-change tracking. |
-| **Centralized API Client & Schema Validation** (`apiClient.js`, `analysisService.js`, `lifestyleValidation.js`) | `src/services/apiClient.js`, `analysisService.js`, `src/utils/lifestyleValidation.js`, `src/utils/env.js` | **Done** | Strict 8-field `buildApiPayload` and full `validateBackendAnalysisResponse` checks. |
-| **Offline Demo Fallback** (`mockAnalysisService.js`) | `src/services/mockAnalysisService.js` | **Done** | Used strictly when backend is offline (`healthy === false`) or explicitly chosen by user; labeled `DEMO MODE (BACKEND OFFLINE)`. |
-| **Habit Presets & Organ Catalog** (`habitPresets.js`, `organModel.js`, `organMeshMapping.js`, `formatters.js`) | `src/utils/habitPresets.js`, `organModel.js`, `organMeshMapping.js`, `formatters.js` | **Done** | Includes all 4 presets (`PRE-01`–`PRE-04`), 6 organs, and exact `human-body.glb` mesh mappings. |
-| **Browser `localStorage` Usage** | None required | **N/A** | Audited `frontend/src/`; no `localStorage`/`sessionStorage` persistence exists in the website, so `AsyncStorage` is not needed. |
-| **Editorial Header & Brand Emblem** (`Header.jsx`, `favicon.svg`) | `src/components/layout/HeaderBar.js`, `src/components/common/BrandMark.js` | **Done** | Wordmark, SVG brand mark, overall lifestyle score, backend/demo probe button, and Reset Lifestyle action. |
-| **Mobile Navigation & Screens** (`DashboardPage.jsx`) | `src/navigation/AppNavigator.js`, `DashboardScreen.js`, `HabitsScreen.js`, `InsightsScreen.js`, `RecommendationsScreen.js`, `ScreenLayout.js` | **Done** | Bottom-tab mobile navigation preserving full integrated `DashboardScreen` plus dedicated `Habits`, `Insights`, and `Recommendations` screens. |
-| **Lifestyle Habit Controls Panel** (`LifestyleControlsPanel.jsx`, `HabitSlider.jsx`, `SegmentedField.jsx`, `SelectField.jsx`) | `src/components/controls/LifestyleControlsPanel.js`, `HabitSlider.js`, `SegmentedField.js`, `SelectField.js` | **Done** | Reference Profiles (`PRE-01`–`PRE-04`), 4 sliders with optimal-range highlight bands + numeric `TextInput`s, 3 segmented controls, modal picker for Alcohol, error banner, and action footer. |
-| **Organ Monograph & System Insights** (`OrganInsightsPanel.jsx`) | `src/components/insights/OrganInsightsPanel.js`, `src/components/common/ImpactDistributionStrip.js` | **Done** | Source banner (`Gemini` / `Rule Fallback` / `Demo`), 3x2 organ index grid, Whole-Body Synthesis, distribution bar, and Organ Monograph. |
-| **Educational Recommendations & Summary** (`RecommendationsSection.jsx`) | `src/components/recommendations/RecommendationsSection.js` | **Done** | Overall score synthesis, distribution strip, motivational quote, disclaimer, and Roman-numeral recommendation ledger (`I`–`V`). |
-| **3D Anatomical Digital Twin & Camera Rig** (`HumanViewport.jsx`, `HumanGlbModel.jsx`, `CameraRig.jsx`) | `src/components/viewport/HumanViewport.js`, `HumanGlbModel.js`, `CameraRig.js`, `ModelErrorBoundary.js`, `src/hooks/useHumanGlb.js`, `src/utils/threeNativePolyfills.js` | **Done** | Connects backend organ `status`, `impact_score`, and `animation` (`idle`/`pulse`/`intense_pulse`) directly to `human-body.glb` meshes, touch orbit/pinch, and organ focusing. |
+| **Global State, Presets & Validation** | `src/context/LifestyleContext.js`, `src/utils/*` | **Done** | Preserves all 8 habit parameters, 4 presets (`PRE-01`–`PRE-04`), schema validation, and explicit Demo Mode offline fallback. |
+| **3D Anatomical Twin & Camera Rig** | `src/components/viewport/*`, `src/hooks/useHumanGlb.js`, `src/utils/threeNativePolyfills.js` | **Done** | `human-body.glb` (`8.44 MB`, `13` meshes, `21` textures), touch orbit/pinch, organ focus, `Outer_Body_Shell` transparency, pulse animations, and `frameloop` pause. |
+| **Editorial UI & Mobile Navigation** | `src/navigation/AppNavigator.js`, `src/screens/*`, `src/components/*` | **Done** | Bottom-tab navigation (`Dashboard`, `Habits`, `Insights`, `Recommendations`) matching website theme. |
+| **Native Voice Narration (`expo-speech`)** | `src/hooks/useVoiceNarration.js`, `src/components/insights/OrganInsightsPanel.js` | **Done** | Note: `frontend/` has no Web Speech API implementation; mobile narrates the real backend `selectedOrgan.explanation` or `analysis.summary` with `Play`/`Stop`/`Replay`/`Mute` controls, synchronizes camera focus, and stops automatically on screen blur or backgrounding. |
+| **Native Step Counter (`expo-sensors`)** | `src/hooks/useStepCounter.js`, `src/components/controls/LifestyleControlsPanel.js` | **Done** | Optional enhancement compatible with the existing backend contract (`exercise_minutes`). Requests permission lazily only when tapped, handles denied/unavailable states gracefully, stops watching when inactive/backgrounded, and applies an educational estimate (`~100 steps ≈ 1 active min`). |
+
+### Audited Features Not Implemented in Existing `frontend/` or `backend/`
+Per project rules, unsupported features were **not** fabricated or mocked:
+
+| Audited Feature | Audit Result in `frontend/` & `backend/` | Mobile Status |
+|---|---|---|
+| **Camera / Gallery Food Image Analysis (`expo-camera` / `expo-image-picker`)** | Not implemented in `frontend/` or `backend/` (no food upload/nutrition endpoints exist). | **Not Applicable** (omitted to avoid fake endpoints or fabricated nutrition estimates). |
+| **Voice-Based Lifestyle Logging (`SpeechRecognition`)** | Not implemented in `frontend/` or `backend/`. | **Not Applicable** |
+| **Posture Detection / Exercise Recognition** | Not implemented in `frontend/` or `backend/`. | **Not Applicable** |
+| **Browser `localStorage` Lifestyle Records** | Not implemented in `frontend/`. | **Not Applicable** (`AsyncStorage` not needed). |
 
 ---
 
-## 4. Browser-Specific Compatibility & Verification Notes
+## 4. Expo Go vs. Development Build & Verification Notes
 
-1. **Expo SDK 58 `expo-file-system` vs `@react-three/fiber/native` (`9.8.2`):**
-   - Handled via `src/utils/threeNativePolyfills.js` using Expo SDK 58 `File` and `Paths.cache`.
-2. **Drei `<OrbitControls>` & `<Html>` Alternatives:**
-   - Replaced with custom native spherical `CameraRig.js` (1-finger orbit + 2-finger pinch) and native `<View>` floating tooltip badge.
+1. **Expo Go & Development Build Support:**
+   - Both `expo-speech` and `expo-sensors` (`Pedometer`) work in **Expo Go**.
+   - `app/app.json` configures the `expo-sensors` config plugin (`motionPermission` / `NSMotionUsageDescription`) so standalone iOS/Android development builds (`npx expo run:android` / `eas build`) include proper permission descriptions.
+   - `expo-sensors` `Pedometer.getStepCountAsync(start, end)` is iOS-only; on Android, `Pedometer.watchStepCount` tracks live foreground session steps.
+2. **Permissions & Privacy:**
+   - Motion/step permission is requested only when the user taps `Sync Steps`. No camera, microphone, or location permissions are requested, and no unnecessary sensor data is stored or transmitted.
 3. **Device Verification Limitation:**
-   - No Android device or emulator (`adb`) is installed on this workstation; Metro bundling (`npx expo export --platform android`) and `npx expo-doctor` (`20/20`) passed, and live API contracts were verified against the local FastAPI `uvicorn` server.
+   - No physical Android device or emulator (`adb`) is installed on this workstation; verification covers `npx expo-doctor`, Android Hermes Metro bundle export, and live FastAPI endpoint tests.

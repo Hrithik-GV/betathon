@@ -23,7 +23,13 @@
     },
     "plugins": [
       "expo-font",
-      "expo-asset"
+      "expo-asset",
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "Allow BODYVERSE to read step count to estimate daily physical activity minutes."
+        }
+      ]
     ]
   }
 }
