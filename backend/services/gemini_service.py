@@ -588,6 +588,16 @@ async def _call_gemini_multimodal_with_retry(
                         await asyncio.sleep(0.5)
                         continue
                     raise last_error
+                if status in (401, 403):
+                    raise ScannerServiceError(
+                        status_code=503,
+                        code="SCANNER_AUTH_ERROR",
+                        message=(
+                            "Gemini API key was rejected (unauthorized). Verify GEMINI_API_KEY "
+                            "in backend/.env is a valid Google AI Studio key or use manual entry."
+                        ),
+                        retryable=False,
+                    )
                 if status in (400, 404):
                     raise ScannerServiceError(
                         status_code=503,
