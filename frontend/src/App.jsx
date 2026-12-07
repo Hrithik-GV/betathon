@@ -7,6 +7,7 @@ import { NutritionPage } from './pages/NutritionPage';
 import { OrgansPage } from './pages/OrgansPage';
 import { RecommendationsPage } from './pages/RecommendationsPage';
 import { StudioPage } from './pages/StudioPage';
+import { WhatIfPage } from './pages/WhatIfPage';
 
 export default function App() {
   return (
@@ -16,6 +17,7 @@ export default function App() {
           <Routes>
             <Route element={<AppLayout />}>
               <Route path="/" element={<StudioPage />} />
+              <Route path="/what-if" element={<WhatIfPage />} />
               <Route path="/nutrition" element={<NutritionPage />} />
               <Route path="/organs" element={<OrgansPage />} />
               <Route path="/organs/:organId" element={<OrgansPage />} />
