@@ -6,16 +6,41 @@ They are not clinically validated and do not diagnose any medical condition.
 """
 
 from dataclasses import dataclass
-from typing import Dict, List, Tuple
+from datetime import date, datetime, timezone
+from decimal import Decimal, ROUND_HALF_UP
+import secrets
+import threading
+import time
+from typing import Any, Dict, List, Optional, Tuple
+import uuid
 
 from schemas.lifestyle import (
     AnimationId,
+    CANONICAL_NUTRIENT_FIELDS,
+    DailyNutritionSummary,
     EducationalRecommendation,
+    FoodEntry,
+    FoodEntryCreate,
+    FoodEntryUpdate,
+    FoodQuantity,
     LifestyleInput,
+    MealCategory,
+    MealNutritionSummary,
+    NutrientCoverage,
+    NutrientProvenance,
+    NutrientSource,
+    NutrientValues,
+    NutritionAssessment,
+    NutritionBasis,
+    NutritionCalculationRequest,
+    NutritionCalculationResponse,
+    NutritionValidationWarning,
     ORGAN_IDS,
     OrganId,
     OrganImpact,
+    SimulationNutritionSummary,
     VisualizationState,
+    check_nutrient_consistency,
 )
 
 # ---------------------------------------------------------------------------
@@ -348,5 +373,254 @@ def analyze_lifestyle(data: LifestyleInput) -> EngineResult:
         organs=organs,
         triggered_factors=triggered_factors,
         recommendations=recommendations,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Deterministic Nutrition Portion Calculation Engine (Stage 6)
+# Rounding policy: exact Decimal arithmetic internally; round HALF_UP to
+# 2 decimal places at the API presentation boundary.
+# ---------------------------------------------------------------------------
+_NUTRIENT_QUANTIZE = Decimal("0.01")
+
+
+class NutritionCalculationError(Exception):
+    """Structured error for invalid or incompatible nutrition calculations."""
+
+    def __init__(self, status_code: int, code: str, message: str) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.code = code
+        self.message = message
+
+
+def _round_nutrient(value: Decimal) -> float:
+    """Round a non-negative Decimal nutrient value for API presentation."""
+    rounded = value.quantize(_NUTRIENT_QUANTIZE, rounding=ROUND_HALF_UP)
+    return float(max(Decimal("0"), rounded))
+
+
+def _resolve_consumed_amount(
+    consumed_quantity: FoodQuantity,
+    target_unit: str,
+    serving_size: Optional[FoodQuantity],
+    package_quantity: Optional[FoodQuantity],
+    packages_consumed: Optional[float],
+) -> Decimal:
+    """Resolve consumed quantity in target_unit ('g' or 'ml') without guessing."""
+    if packages_consumed is not None:
+        if package_quantity is None:
+            raise NutritionCalculationError(
+                422,
+                "MISSING_PACKAGE_QUANTITY",
+                "Package quantity is required when calculating from packages_consumed.",
+            )
+        if package_quantity.unit != target_unit:
+            raise NutritionCalculationError(
+                422,
+                "INCOMPATIBLE_UNITS",
+                f"Cannot convert package unit '{package_quantity.unit}' to '{target_unit}'.",
+            )
+        return Decimal(str(packages_consumed)) * Decimal(str(package_quantity.value))
+
+    if consumed_quantity.unit == target_unit:
+        return Decimal(str(consumed_quantity.value))
+
+    if consumed_quantity.unit == "serving":
+        if serving_size is None:
+            raise NutritionCalculationError(
+                422,
+                "MISSING_SERVING_SIZE",
+                f"Serving size in '{target_unit}' is required to convert servings.",
+            )
+        if serving_size.unit != target_unit:
+            raise NutritionCalculationError(
+                422,
+                "INCOMPATIBLE_UNITS",
+                f"Serving size unit '{serving_size.unit}' is incompatible with '{target_unit}'.",
+            )
+        return Decimal(str(consumed_quantity.value)) * Decimal(str(serving_size.value))
+
+    raise NutritionCalculationError(
+        422,
+        "INCOMPATIBLE_UNITS",
+        f"Cannot convert '{consumed_quantity.unit}' to '{target_unit}' without an explicit conversion factor.",
+    )
+
+
+def _compute_scaling_factor(
+    nutrition_basis: NutritionBasis,
+    consumed_quantity: FoodQuantity,
+    reference_quantity: Optional[FoodQuantity],
+    serving_size: Optional[FoodQuantity],
+    package_quantity: Optional[FoodQuantity],
+    packages_consumed: Optional[float],
+    composition_unchanged: bool,
+) -> Decimal:
+    """Compute exact Decimal scaling factor for deterministic portion math."""
+    if not composition_unchanged:
+        raise NutritionCalculationError(
+            422,
+            "COMPOSITION_CHANGED",
+            "Food composition changed; provide revised nutritional values or perform a new scan.",
+        )
+
+    if nutrition_basis == "per_100g":
+        grams = _resolve_consumed_amount(
+            consumed_quantity, "g", serving_size, package_quantity, packages_consumed
+        )
+        return grams / Decimal("100")
+
+    if nutrition_basis == "per_100ml":
+        millilitres = _resolve_consumed_amount(
+            consumed_quantity, "ml", serving_size, package_quantity, packages_consumed
+        )
+        return millilitres / Decimal("100")
+
+    if nutrition_basis == "per_serving":
+        if packages_consumed is not None:
+            if package_quantity is None or serving_size is None:
+                raise NutritionCalculationError(
+                    422,
+                    "MISSING_SERVING_OR_PACKAGE_SIZE",
+                    "Package quantity and serving size are required when using packages_consumed.",
+                )
+            if package_quantity.unit != serving_size.unit:
+                raise NutritionCalculationError(
+                    422,
+                    "INCOMPATIBLE_UNITS",
+                    "Package quantity unit must match serving size unit.",
+                )
+            total_amount = Decimal(str(packages_consumed)) * Decimal(str(package_quantity.value))
+            return total_amount / Decimal(str(serving_size.value))
+
+        if consumed_quantity.unit == "serving":
+            return Decimal(str(consumed_quantity.value))
+
+        if serving_size is None:
+            raise NutritionCalculationError(
+                422,
+                "MISSING_SERVING_SIZE",
+                "Serving size is required to compute servings from grams or millilitres.",
+            )
+        if consumed_quantity.unit != serving_size.unit:
+            raise NutritionCalculationError(
+                422,
+                "INCOMPATIBLE_UNITS",
+                f"Consumed unit '{consumed_quantity.unit}' does not match serving size unit '{serving_size.unit}'.",
+            )
+        return Decimal(str(consumed_quantity.value)) / Decimal(str(serving_size.value))
+
+    if nutrition_basis == "per_portion":
+        if reference_quantity is None:
+            raise NutritionCalculationError(
+                422,
+                "MISSING_REFERENCE_QUANTITY",
+                "Reference quantity is required for per_portion scaling.",
+            )
+        if consumed_quantity.unit != reference_quantity.unit:
+            raise NutritionCalculationError(
+                422,
+                "INCOMPATIBLE_UNITS",
+                f"Consumed unit '{consumed_quantity.unit}' does not match reference unit '{reference_quantity.unit}'.",
+            )
+        return Decimal(str(consumed_quantity.value)) / Decimal(str(reference_quantity.value))
+
+    # unknown basis
+    if reference_quantity is not None and consumed_quantity.unit == reference_quantity.unit:
+        return Decimal(str(consumed_quantity.value)) / Decimal(str(reference_quantity.value))
+    if consumed_quantity.unit == "serving" and consumed_quantity.value == 1.0:
+        return Decimal("1")
+    raise NutritionCalculationError(
+        422,
+        "UNKNOWN_NUTRITION_BASIS",
+        "Cannot scale nutrients with 'unknown' basis unless reference_quantity matches consumed_quantity unit.",
+    )
+
+
+def build_effective_provenance(
+    nutrients: NutrientValues,
+    default_source: NutrientSource,
+    existing_provenance: Optional[NutrientProvenance] = None,
+) -> NutrientProvenance:
+    """Retain per-nutrient provenance while keeping null fields as null."""
+    nutrient_dict = nutrients.model_dump()
+    existing_dict = existing_provenance.model_dump() if existing_provenance else {}
+    prov_out: Dict[str, Optional[NutrientSource]] = {}
+    for field in CANONICAL_NUTRIENT_FIELDS:
+        if nutrient_dict.get(field) is None:
+            prov_out[field] = None
+        else:
+            prov_out[field] = existing_dict.get(field) or default_source
+    return NutrientProvenance(**prov_out)
+
+
+def calculate_consumed_nutrition(
+    nutrition_basis: NutritionBasis,
+    reference_nutrients: NutrientValues,
+    consumed_quantity: FoodQuantity,
+    reference_quantity: Optional[FoodQuantity] = None,
+    serving_size: Optional[FoodQuantity] = None,
+    package_quantity: Optional[FoodQuantity] = None,
+    packages_consumed: Optional[float] = None,
+    source: NutrientSource = "user_entered",
+    nutrient_provenance: Optional[NutrientProvenance] = None,
+    composition_unchanged: bool = True,
+) -> Tuple[NutrientValues, NutrientProvenance, List[NutritionValidationWarning]]:
+    """Deterministically scale reference nutrients to consumed quantity."""
+    scale = _compute_scaling_factor(
+        nutrition_basis=nutrition_basis,
+        consumed_quantity=consumed_quantity,
+        reference_quantity=reference_quantity,
+        serving_size=serving_size,
+        package_quantity=package_quantity,
+        packages_consumed=packages_consumed,
+        composition_unchanged=composition_unchanged,
+    )
+
+    ref_dict = reference_nutrients.model_dump()
+    consumed_dict: Dict[str, Optional[float]] = {}
+    for field in CANONICAL_NUTRIENT_FIELDS:
+        raw_val = ref_dict.get(field)
+        if raw_val is None:
+            consumed_dict[field] = None
+        else:
+            scaled = Decimal(str(raw_val)) * scale
+            consumed_dict[field] = _round_nutrient(scaled)
+
+    consumed_nutrients = NutrientValues(**consumed_dict)
+    effective_provenance = build_effective_provenance(
+        nutrients=consumed_nutrients,
+        default_source=source,
+        existing_provenance=nutrient_provenance,
+    )
+    warnings = check_nutrient_consistency(reference_nutrients, reference_quantity)
+    return consumed_nutrients, effective_provenance, warnings
+
+
+def calculate_nutrition_preview(
+    request: NutritionCalculationRequest,
+) -> NutritionCalculationResponse:
+    """Compute a non-persisted portion calculation preview."""
+    consumed_nutrients, provenance, warnings = calculate_consumed_nutrition(
+        nutrition_basis=request.nutrition_basis,
+        reference_nutrients=request.reference_nutrients,
+        consumed_quantity=request.consumed_quantity,
+        reference_quantity=request.reference_quantity,
+        serving_size=request.serving_size,
+        package_quantity=request.package_quantity,
+        packages_consumed=request.packages_consumed,
+        source=request.source,
+        nutrient_provenance=request.nutrient_provenance,
+        composition_unchanged=request.composition_unchanged,
+    )
+    return NutritionCalculationResponse(
+        success=True,
+        nutrition_basis=request.nutrition_basis,
+        consumed_quantity=request.consumed_quantity,
+        consumed_nutrients=consumed_nutrients,
+        reference_nutrients=request.reference_nutrients,
+        nutrient_provenance=provenance,
+        warnings=warnings,
     )
 
