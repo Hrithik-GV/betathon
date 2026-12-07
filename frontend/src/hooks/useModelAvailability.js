@@ -1,64 +1,71 @@
 import { useEffect, useState } from 'react';
 
-const MODEL_PATH = '/models/human.glb';
+const CANDIDATE_MODEL_PATHS = ['/models/human.glb', '/models/human-body.glb'];
+
+async function checkGlbMagicHeader(url, signal) {
+  const response = await fetch(url, {
+    method: 'GET',
+    signal,
+    cache: 'no-store',
+  });
+
+  if (!response.ok) return false;
+
+  const contentType = response.headers.get('content-type') || '';
+  if (contentType.includes('text/html')) return false;
+
+  if (!response.body) return false;
+
+  const reader = response.body.getReader();
+  const { value } = await reader.read();
+  await reader.cancel();
+
+  return Boolean(
+    value &&
+      value.length >= 4 &&
+      value[0] === 0x67 && // g
+      value[1] === 0x6c && // l
+      value[2] === 0x54 && // T
+      value[3] === 0x46 // F
+  );
+}
 
 /**
- * Verifies whether a binary glTF (.glb) asset actually exists at /models/human.glb.
- * Checks the 4-byte 'glTF' magic header so Vite's SPA HTML fallback is never
- * misidentified as a 3D model.
+ * Probes candidate GLB paths (/models/human.glb, /models/human-body.glb)
+ * by checking the 4-byte binary glTF header so Vite's SPA HTML fallback
+ * never causes false positives.
  */
 export function useModelAvailability() {
-  const [status, setStatus] = useState('checking'); // 'checking' | 'available' | 'placeholder'
+  const [state, setState] = useState({
+    status: 'checking', // 'checking' | 'available' | 'placeholder'
+    modelPath: null,
+  });
 
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
 
-    async function verifyModel() {
-      try {
-        const response = await fetch(MODEL_PATH, {
-          method: 'GET',
-          signal: controller.signal,
-          cache: 'no-store',
-        });
-
-        if (!response.ok) {
-          if (active) setStatus('placeholder');
-          return;
-        }
-
-        const contentType = response.headers.get('content-type') || '';
-        if (contentType.includes('text/html')) {
-          if (active) setStatus('placeholder');
-          return;
-        }
-
-        if (response.body) {
-          const reader = response.body.getReader();
-          const { value } = await reader.read();
-          await reader.cancel();
-
-          const isGlbMagic =
-            value &&
-            value.length >= 4 &&
-            value[0] === 0x67 && // g
-            value[1] === 0x6c && // l
-            value[2] === 0x54 && // T
-            value[3] === 0x46; // F
-
-          if (active) {
-            setStatus(isGlbMagic ? 'available' : 'placeholder');
+    async function discoverModel() {
+      for (const candidate of CANDIDATE_MODEL_PATHS) {
+        try {
+          const valid = await checkGlbMagicHeader(candidate, controller.signal);
+          if (valid) {
+            if (active) {
+              setState({ status: 'available', modelPath: candidate });
+            }
+            return;
           }
-          return;
+        } catch (err) {
+          if (err?.name === 'AbortError') return;
         }
+      }
 
-        if (active) setStatus('placeholder');
-      } catch {
-        if (active) setStatus('placeholder');
+      if (active) {
+        setState({ status: 'placeholder', modelPath: null });
       }
     }
 
-    verifyModel();
+    discoverModel();
 
     return () => {
       active = false;
@@ -67,8 +74,9 @@ export function useModelAvailability() {
   }, []);
 
   return {
-    modelPath: MODEL_PATH,
-    isModelAvailable: status === 'available',
-    isCheckingModel: status === 'checking',
+    modelPath: state.modelPath,
+    modelFilename: state.modelPath ? state.modelPath.split('/').pop() : null,
+    isModelAvailable: state.status === 'available' && Boolean(state.modelPath),
+    isCheckingModel: state.status === 'checking',
   };
 }

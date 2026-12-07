@@ -1,7 +1,7 @@
+import { useProgress } from '@react-three/drei';
 import { Canvas } from '@react-three/fiber';
-import { Crosshair, Eye, Maximize2, RotateCcw } from 'lucide-react';
-import { Suspense, useState } from 'react';
-import * as THREE from 'three';
+import { Crosshair, Eye, Maximize2, Pause, Play, RotateCcw } from 'lucide-react';
+import { Suspense, useCallback, useState } from 'react';
 import { useLifestyle } from '../../hooks/useLifestyle';
 import { useModelAvailability } from '../../hooks/useModelAvailability';
 import { getStatusMeta } from '../../utilities/formatters';
@@ -10,24 +10,40 @@ import { HumanGlbModel } from './HumanGlbModel';
 import { HumanPlaceholderModel } from './HumanPlaceholderModel';
 import { ModelErrorBoundary } from './ModelErrorBoundary';
 
-function SpecimenPedestal() {
+function MuseumPedestal() {
   return (
     <group position={[0, 0, 0]}>
-      {/* Calibrated floor ring */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.002, 0]}>
-        <ringGeometry args={[0.42, 0.425, 64]} />
-        <meshBasicMaterial color="#202420" transparent opacity={0.22} side={THREE.DoubleSide} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.002, 0]} receiveShadow>
+        <circleGeometry args={[0.52, 48]} />
+        <meshStandardMaterial color="#DFDDD6" roughness={0.96} metalness={0} />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.001, 0]}>
-        <ringGeometry args={[0.26, 0.264, 48]} />
-        <meshBasicMaterial color="#202420" transparent opacity={0.12} side={THREE.DoubleSide} />
-      </mesh>
-      {/* Subtle stone plinth shadow disc */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}>
-        <circleGeometry args={[0.42, 64]} />
-        <meshStandardMaterial color="#DFDDD6" roughness={0.95} metalness={0} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.001, 0]} receiveShadow>
+        <planeGeometry args={[4, 4]} />
+        <shadowMaterial transparent opacity={0.14} />
       </mesh>
     </group>
+  );
+}
+
+function ModelLoadingOverlay({ modelFilename }) {
+  const { active, progress } = useProgress();
+  if (!active) return null;
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-[#E7E5DF]/75"
+    >
+      <div className="border border-[#202420]/25 bg-[#F5F3ED] px-4 py-3 text-center">
+        <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#595E59]">
+          Loading {modelFilename || '3D Specimen'}
+        </div>
+        <div className="mt-1 tabular-nums text-sm font-semibold text-[#202420]">
+          {Math.round(progress)}%
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -43,28 +59,48 @@ export function HumanViewport() {
     setCameraView,
   } = useLifestyle();
 
-  const { modelPath, isModelAvailable, isCheckingModel } = useModelAvailability();
+  const { modelPath, modelFilename, isModelAvailable, isCheckingModel } =
+    useModelAvailability();
+
   const [resetSignal, setResetSignal] = useState(0);
+  const [autoRotate, setAutoRotate] = useState(false);
+  const [renderError, setRenderError] = useState(null);
+  const [sceneMeta, setSceneMeta] = useState({
+    inspection: null,
+    organBounds: null,
+  });
 
   const selectedStatus = getStatusMeta(selectedOrgan.status);
 
-  const handleResetView = () => {
+  const handleSceneInspected = useCallback(({ inspection, organBounds }) => {
+    setSceneMeta({ inspection, organBounds });
+  }, []);
+
+  const handleReturnFullBody = () => {
     setCameraView('anterior');
     setResetSignal((n) => n + 1);
   };
 
+  const handleSelectOrganAndFocus = (organId) => {
+    setSelectedOrganId(organId, true);
+  };
+
+  const hasIndependentOrgans = sceneMeta.inspection
+    ? sceneMeta.inspection.hasInteractiveOrgans
+    : true;
+
   return (
     <section
       aria-label="3D Anatomical Specimen Viewport"
-      className="bv-specimen-grid relative flex h-[440px] flex-col justify-between border border-[#202420]/15 sm:h-[520px] lg:h-[640px]"
+      className="relative flex h-[480px] flex-col justify-between border border-[#202420]/15 bg-[#E7E5DF] sm:h-[560px] lg:h-[670px]"
     >
       {/* Top Specimen Header Bar */}
-      <div className="pointer-events-none relative z-10 flex items-start justify-between border-b border-[#202420]/10 bg-[#E7E5DF]/80 px-4 py-3">
+      <div className="relative z-10 flex flex-wrap items-start justify-between gap-3 border-b border-[#202420]/12 bg-[#F5F3ED]/90 px-4 py-3">
         <div>
           <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]">
             <span>FIG. 01</span>
             <span className="text-[#202420]/25">/</span>
-            <span>SOMATIC SPECIMEN</span>
+            <span>ANATOMICAL EXHIBIT</span>
             {isAnalyzing && (
               <>
                 <span className="text-[#202420]/25">/</span>
@@ -80,28 +116,28 @@ export function HumanViewport() {
               className="tabular-nums text-xs font-semibold"
               style={{ color: selectedStatus.hex }}
             >
-              {selectedOrgan.score}/100
+              {selectedStatus.shortLabel}
             </span>
           </div>
         </div>
 
-        {/* Camera Controls */}
-        <div className="pointer-events-auto flex items-center border border-[#202420]/20 bg-[#F5F3ED] text-[11px] font-medium">
+        {/* Restrained Museum Camera Controls */}
+        <div className="flex flex-wrap items-center border border-[#202420]/20 bg-[#F5F3ED] text-[11px] font-medium">
           <button
             type="button"
-            onClick={() => setCameraView('anterior')}
-            className={`px-2.5 py-1.5 transition-colors ${
+            onClick={handleReturnFullBody}
+            className={`px-2.5 py-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#48634D] ${
               cameraView === 'anterior'
                 ? 'bg-[#202420] text-[#F5F3ED]'
                 : 'text-[#202420] hover:bg-[#E7E5DF]'
             }`}
           >
-            Anterior
+            Full Body
           </button>
           <button
             type="button"
             onClick={() => setCameraView('lateral')}
-            className={`border-l border-[#202420]/20 px-2.5 py-1.5 transition-colors ${
+            className={`border-l border-[#202420]/20 px-2.5 py-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#48634D] ${
               cameraView === 'lateral'
                 ? 'bg-[#202420] text-[#F5F3ED]'
                 : 'text-[#202420] hover:bg-[#E7E5DF]'
@@ -112,22 +148,40 @@ export function HumanViewport() {
           <button
             type="button"
             onClick={() => setCameraView('focused')}
-            className={`flex items-center gap-1 border-l border-[#202420]/20 px-2.5 py-1.5 transition-colors ${
+            className={`flex items-center gap-1 border-l border-[#202420]/20 px-2.5 py-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#48634D] ${
               cameraView === 'focused'
                 ? 'bg-[#48634D] text-[#F5F3ED]'
                 : 'text-[#202420] hover:bg-[#E7E5DF]'
             }`}
             title="Focus camera on selected organ"
           >
-            <Crosshair className="h-3 w-3" />
-            <span className="hidden sm:inline">Focus</span>
+            <Crosshair className="h-3 w-3" aria-hidden="true" />
+            <span className="hidden sm:inline">Focus Organ</span>
           </button>
           <button
             type="button"
-            onClick={handleResetView}
-            className="border-l border-[#202420]/20 p-1.5 text-[#595E59] transition-colors hover:bg-[#E7E5DF] hover:text-[#202420]"
-            title="Reset camera angle"
-            aria-label="Reset camera angle"
+            aria-pressed={autoRotate}
+            onClick={() => setAutoRotate((prev) => !prev)}
+            className={`flex items-center gap-1 border-l border-[#202420]/20 px-2.5 py-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#48634D] ${
+              autoRotate
+                ? 'bg-[#202420] text-[#F5F3ED]'
+                : 'text-[#202420] hover:bg-[#E7E5DF]'
+            }`}
+            title="Toggle automatic rotation"
+          >
+            {autoRotate ? (
+              <Pause className="h-3 w-3" aria-hidden="true" />
+            ) : (
+              <Play className="h-3 w-3" aria-hidden="true" />
+            )}
+            <span className="hidden md:inline">Rotate</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleReturnFullBody}
+            className="border-l border-[#202420]/20 p-1.5 text-[#595E59] transition-colors hover:bg-[#E7E5DF] hover:text-[#202420] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#48634D]"
+            title="Reset camera view"
+            aria-label="Reset camera view"
           >
             <RotateCcw className="h-3.5 w-3.5" />
           </button>
@@ -135,45 +189,60 @@ export function HumanViewport() {
       </div>
 
       {/* Interactive 3D Canvas */}
-      <div className="relative flex-1">
+      <div className="relative flex-1 bg-[#E7E5DF]">
+        <ModelLoadingOverlay modelFilename={modelFilename} />
+
+        {(renderError || (isModelAvailable && !hasIndependentOrgans)) && (
+          <div
+            role="status"
+            className="absolute left-4 top-3 z-10 border border-[#B84F38]/40 bg-[#F5F3ED] px-3 py-1.5 text-[11px] text-[#B84F38]"
+          >
+            {renderError
+              ? `Model render issue (${renderError}) — showing fallback geometry.`
+              : 'Loaded GLB has no independent mapped organ meshes; displaying whole specimen.'}
+          </div>
+        )}
+
         <Canvas
-          camera={{ position: [0, 1.05, 2.55], fov: 36, near: 0.1, far: 30 }}
-          dpr={[1, 2]}
-          gl={{ antialias: true, alpha: true }}
+          shadows
+          camera={{ position: [0, 0.96, 2.55], fov: 38, near: 0.1, far: 25 }}
+          dpr={[1, 1.5]}
+          gl={{ antialias: true, powerPreference: 'high-performance', alpha: true }}
         >
-          <ambientLight intensity={0.85} />
-          <directionalLight position={[2.5, 4.2, 3.0]} intensity={1.15} color="#FFFDF7" />
-          <directionalLight position={[-2.5, 2.0, -2.0]} intensity={0.45} color="#EAE6DC" />
+          <ambientLight intensity={0.78} color="#FAF8F2" />
+          <hemisphereLight args={['#FFFDF8', '#D8D4CA', 0.45]} />
+          <directionalLight
+            position={[2.4, 4.2, 2.8]}
+            intensity={1.05}
+            color="#FFFDF7"
+            castShadow
+            shadow-mapSize={[1024, 1024]}
+            shadow-bias={-0.0004}
+          />
+          <directionalLight position={[-2.2, 1.8, -2.0]} intensity={0.4} color="#ECE8DE" />
 
-          <SpecimenPedestal />
+          <MuseumPedestal />
 
-          {isModelAvailable ? (
+          {isModelAvailable && modelPath ? (
             <ModelErrorBoundary
               key={modelPath}
+              onError={(msg) => setRenderError(msg)}
               fallback={
                 <HumanPlaceholderModel
                   organs={analysis.organList}
                   selectedOrganId={selectedOrganId}
-                  onSelectOrgan={(id) => setSelectedOrganId(id)}
+                  onSelectOrgan={handleSelectOrganAndFocus}
                   habits={habits}
                 />
               }
             >
-              <Suspense
-                fallback={
-                  <HumanPlaceholderModel
-                    organs={analysis.organList}
-                    selectedOrganId={selectedOrganId}
-                    onSelectOrgan={(id) => setSelectedOrganId(id)}
-                    habits={habits}
-                  />
-                }
-              >
+              <Suspense fallback={null}>
                 <HumanGlbModel
                   modelPath={modelPath}
                   organs={analysis.organList}
                   selectedOrganId={selectedOrganId}
-                  onSelectOrgan={(id) => setSelectedOrganId(id)}
+                  onSelectOrgan={handleSelectOrganAndFocus}
+                  onSceneInspected={handleSceneInspected}
                 />
               </Suspense>
             </ModelErrorBoundary>
@@ -181,7 +250,7 @@ export function HumanViewport() {
             <HumanPlaceholderModel
               organs={analysis.organList}
               selectedOrganId={selectedOrganId}
-              onSelectOrgan={(id) => setSelectedOrganId(id)}
+              onSelectOrgan={handleSelectOrganAndFocus}
               habits={habits}
             />
           )}
@@ -189,35 +258,75 @@ export function HumanViewport() {
           <CameraRig
             cameraView={cameraView}
             selectedOrgan={selectedOrgan}
+            organBounds={sceneMeta.organBounds}
+            autoRotate={autoRotate}
             resetSignal={resetSignal}
           />
         </Canvas>
-
-        {/* Subtle Corner Reticles */}
-        <div className="pointer-events-none absolute left-3 top-3 h-3 w-3 border-l border-t border-[#202420]/25" />
-        <div className="pointer-events-none absolute right-3 top-3 h-3 w-3 border-r border-t border-[#202420]/25" />
-        <div className="pointer-events-none absolute bottom-3 left-3 h-3 w-3 border-b border-l border-[#202420]/25" />
-        <div className="pointer-events-none absolute bottom-3 right-3 h-3 w-3 border-b border-r border-[#202420]/25" />
       </div>
 
-      {/* Bottom Specimen Caption & Status Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#202420]/10 bg-[#E7E5DF]/80 px-4 py-2 text-[11px] text-[#595E59]">
-        <div className="flex items-center gap-3">
-          <span className="inline-flex items-center gap-1.5">
-            <Eye className="h-3 w-3" />
-            Drag to orbit · Scroll to zoom · Click organ node
-          </span>
+      {/* Alternative Organ Selection Strip Outside 3D Canvas */}
+      <div className="border-t border-[#202420]/12 bg-[#F5F3ED] px-3 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div
+            role="group"
+            aria-label="Select anatomical organ"
+            className="flex flex-wrap items-center gap-1"
+          >
+            <button
+              type="button"
+              onClick={handleReturnFullBody}
+              className={`border px-2 py-1 text-[10px] font-medium uppercase tracking-wider transition-colors ${
+                cameraView !== 'focused'
+                  ? 'border-[#202420] bg-[#202420] text-[#F5F3ED]'
+                  : 'border-[#202420]/15 bg-[#F5F3ED] text-[#595E59] hover:border-[#202420]/40 hover:text-[#202420]'
+              }`}
+            >
+              Full Body
+            </button>
+            {analysis.organList.map((organ) => {
+              const active = organ.id === selectedOrganId;
+              const statusColor = getStatusMeta(organ.status).hex;
+              return (
+                <button
+                  key={organ.id}
+                  type="button"
+                  onClick={() => handleSelectOrganAndFocus(organ.id)}
+                  className={`inline-flex items-center gap-1.5 border px-2 py-1 text-[11px] font-medium transition-colors ${
+                    active
+                      ? 'border-[#202420] bg-[#E7E5DF] text-[#202420]'
+                      : 'border-[#202420]/15 bg-[#F5F3ED] text-[#595E59] hover:border-[#202420]/40 hover:text-[#202420]'
+                  }`}
+                >
+                  <span
+                    className="inline-block h-1.5 w-1.5"
+                    style={{ backgroundColor: statusColor }}
+                    aria-hidden="true"
+                  />
+                  <span>{organ.shortName}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="hidden items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-[#595E59] xl:flex">
+            <Eye className="h-3 w-3" aria-hidden="true" />
+            <span>Orbit · Zoom · Click Organ</span>
+          </div>
         </div>
-        <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider">
-          <Maximize2 className="h-2.5 w-2.5 text-[#595E59]" />
-          <span>
-            {isCheckingModel
-              ? 'CHECKING /models/human.glb'
-              : isModelAvailable
-                ? 'LOADED: /models/human.glb'
-                : 'PLACEHOLDER GEOMETRY · AWAITING /models/human.glb'}
-          </span>
-        </div>
+      </div>
+
+      {/* Bottom Model Source Footer */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#202420]/10 bg-[#E7E5DF] px-4 py-1.5 text-[10px] text-[#595E59]">
+        <span>360° specimen inspection · Scroll to zoom</span>
+        <span className="inline-flex items-center gap-1.5 font-mono uppercase tracking-wider">
+          <Maximize2 className="h-2.5 w-2.5" aria-hidden="true" />
+          {isCheckingModel
+            ? 'Checking /models/…'
+            : isModelAvailable
+              ? `Model: ${modelFilename} (${sceneMeta.inspection?.allMeshNames?.length ?? 0} meshes)`
+              : 'Placeholder geometry · awaiting /models/human.glb'}
+        </span>
       </div>
     </section>
   );

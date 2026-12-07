@@ -5,33 +5,45 @@ import * as THREE from 'three';
 
 const VIEW_PRESETS = {
   anterior: {
-    position: new THREE.Vector3(0, 1.05, 2.55),
-    target: new THREE.Vector3(0, 0.96, 0),
+    position: new THREE.Vector3(0, 0.96, 2.55),
+    target: new THREE.Vector3(0, 0.88, 0),
   },
   lateral: {
-    position: new THREE.Vector3(2.35, 1.06, 0.85),
-    target: new THREE.Vector3(0, 0.96, 0),
+    position: new THREE.Vector3(2.35, 0.98, 0.72),
+    target: new THREE.Vector3(0, 0.88, 0),
   },
 };
 
-export function CameraRig({ cameraView, selectedOrgan, resetSignal }) {
+export function CameraRig({
+  cameraView,
+  selectedOrgan,
+  organBounds,
+  autoRotate,
+  resetSignal,
+}) {
   const controlsRef = useRef(null);
   const { camera } = useThree();
   const isAnimating = useRef(false);
-  const goalPos = useRef(new THREE.Vector3(0, 1.05, 2.55));
-  const goalTarget = useRef(new THREE.Vector3(0, 0.96, 0));
+  const goalPos = useRef(new THREE.Vector3(0, 0.96, 2.55));
+  const goalTarget = useRef(new THREE.Vector3(0, 0.88, 0));
 
   useEffect(() => {
     if (cameraView === 'focused' && selectedOrgan) {
-      goalTarget.current.set(...selectedOrgan.focusTarget);
-      goalPos.current.set(...selectedOrgan.cameraOffset);
+      const realBounds = organBounds?.[selectedOrgan.id];
+      if (realBounds) {
+        goalTarget.current.set(...realBounds.target);
+        goalPos.current.set(...realBounds.cameraPosition);
+      } else {
+        goalTarget.current.set(...selectedOrgan.focusTarget);
+        goalPos.current.set(...selectedOrgan.cameraOffset);
+      }
     } else {
       const preset = VIEW_PRESETS[cameraView] || VIEW_PRESETS.anterior;
       goalTarget.current.copy(preset.target);
       goalPos.current.copy(preset.position);
     }
     isAnimating.current = true;
-  }, [cameraView, selectedOrgan, resetSignal]);
+  }, [cameraView, selectedOrgan, organBounds, resetSignal]);
 
   useFrame((_, delta) => {
     const controls = controlsRef.current;
@@ -44,11 +56,13 @@ export function CameraRig({ cameraView, selectedOrgan, resetSignal }) {
       controls.update();
 
       if (
-        camera.position.distanceTo(goalPos.current) < 0.015 &&
-        controls.target.distanceTo(goalTarget.current) < 0.015
+        camera.position.distanceTo(goalPos.current) < 0.012 &&
+        controls.target.distanceTo(goalTarget.current) < 0.012
       ) {
         isAnimating.current = false;
       }
+    } else if (autoRotate) {
+      controls.update();
     }
   });
 
@@ -58,10 +72,12 @@ export function CameraRig({ cameraView, selectedOrgan, resetSignal }) {
       enableDamping
       dampingFactor={0.07}
       enablePan={false}
-      minDistance={0.95}
-      maxDistance={4.0}
-      minPolarAngle={0.35}
-      maxPolarAngle={Math.PI * 0.62}
+      autoRotate={autoRotate && cameraView !== 'focused'}
+      autoRotateSpeed={0.65}
+      minDistance={0.55}
+      maxDistance={4.2}
+      minPolarAngle={0.25}
+      maxPolarAngle={Math.PI * 0.65}
       onStart={() => {
         isAnimating.current = false;
       }}
