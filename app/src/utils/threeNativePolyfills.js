@@ -27,7 +27,7 @@ function extractBytesFromParts(parts) {
   }
 
   if (chunks.length === 0 || totalLength === 0) return null;
-  if (chunks.length === 1) return chunks[0];
+  if (chunks.length === 1) return chunks[0].slice();
 
   const merged = new Uint8Array(totalLength);
   let offset = 0;
@@ -36,6 +36,22 @@ function extractBytesFromParts(parts) {
     offset += chunk.byteLength;
   }
   return merged;
+}
+
+async function writeBytesToCacheFile(texFile, bytes) {
+  const standalone =
+    bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
+      ? bytes
+      : bytes.slice();
+  texFile.create({ intermediates: true, overwrite: true });
+  try {
+    await texFile.write(standalone.buffer);
+  } catch {
+    await texFile.write(Buffer.from(standalone).toString('base64'), {
+      encoding: 'base64',
+    });
+  }
+  return texFile.uri;
 }
 
 function getExtensionForMime(mimeType = '') {
@@ -173,18 +189,14 @@ export function ensureThreeNativePolyfills() {
         if (!entry) throw new Error(`Missing embedded texture blob: ${url}`);
         const ext = getExtensionForMime(entry.mimeType);
         const texFile = new File(Paths.cache, `bv_glb_tex_${++blobCounter}.${ext}`);
-        texFile.create({ intermediates: true, overwrite: true });
-        texFile.write(entry.bytes);
-        localUri = texFile.uri;
+        localUri = await writeBytesToCacheFile(texFile, entry.bytes);
       } else if (typeof url === 'string' && url.startsWith('data:')) {
         const [header, base64Data] = url.split(';base64,');
         const mimeType = header.replace('data:', '');
         const ext = getExtensionForMime(mimeType);
         const bytes = new Uint8Array(Buffer.from(base64Data, 'base64'));
         const texFile = new File(Paths.cache, `bv_glb_data_${++blobCounter}.${ext}`);
-        texFile.create({ intermediates: true, overwrite: true });
-        texFile.write(bytes);
-        localUri = texFile.uri;
+        localUri = await writeBytesToCacheFile(texFile, bytes);
       } else if (typeof url === 'string' && url.startsWith('file:')) {
         localUri = url;
       } else {
