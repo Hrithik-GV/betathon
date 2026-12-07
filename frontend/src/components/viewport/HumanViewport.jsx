@@ -2,7 +2,7 @@ import { Canvas } from '@react-three/fiber';
 import { Crosshair, Eye, Maximize2, RotateCcw } from 'lucide-react';
 import { Suspense, useState } from 'react';
 import * as THREE from 'three';
-import { useSimulation } from '../../hooks/useSimulation';
+import { useLifestyle } from '../../hooks/useLifestyle';
 import { useModelAvailability } from '../../hooks/useModelAvailability';
 import { getStatusMeta } from '../../utilities/formatters';
 import { CameraRig } from './CameraRig';
@@ -35,12 +35,13 @@ export function HumanViewport() {
   const {
     analysis,
     habits,
+    isAnalyzing,
     selectedOrgan,
     selectedOrganId,
     setSelectedOrganId,
     cameraView,
     setCameraView,
-  } = useSimulation();
+  } = useLifestyle();
 
   const { modelPath, isModelAvailable, isCheckingModel } = useModelAvailability();
   const [resetSignal, setResetSignal] = useState(0);
@@ -64,6 +65,12 @@ export function HumanViewport() {
             <span>FIG. 01</span>
             <span className="text-[#202420]/25">/</span>
             <span>SOMATIC SPECIMEN</span>
+            {isAnalyzing && (
+              <>
+                <span className="text-[#202420]/25">/</span>
+                <span className="text-[#48634D]">UPDATING…</span>
+              </>
+            )}
           </div>
           <div className="mt-0.5 flex items-baseline gap-2.5">
             <span className="font-serif text-lg leading-tight text-[#202420]">

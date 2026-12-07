@@ -1,9 +1,8 @@
 import { apiClient } from './apiClient';
-import { evaluateOrganPhysiology } from '../utilities/organModel';
+import { runMockLifestyleAnalysis } from './mockAnalysisService';
 
 /**
  * Probes whether Member 2's FastAPI service is reachable.
- * Uses a short timeout so offline local simulation never stalls.
  */
 export async function checkBackendHealth() {
   try {
@@ -15,48 +14,66 @@ export async function checkBackendHealth() {
 }
 
 /**
- * Requests AI-enriched organ analysis from FastAPI when available,
- * merging safely with the local deterministic baseline structure.
+ * Submits validated lifestyle inputs to Member 2's FastAPI backend when online,
+ * or falls back cleanly to the temporary mock demonstration service.
  */
-export async function fetchBackendAnalysis(habits, signal) {
-  const localBaseline = evaluateOrganPhysiology(habits);
+export async function analyzeLifestyleInputs(
+  habits,
+  { preferBackend = false, signal, immediateMock = false } = {}
+) {
+  if (preferBackend) {
+    try {
+      const response = await apiClient.post('/api/analyze', habits, { signal });
+      const payload = response.data;
 
-  try {
-    const response = await apiClient.post('/api/analyze', habits, { signal });
-    const payload = response.data;
+      if (payload && typeof payload === 'object') {
+        const demoFallback = await runMockLifestyleAnalysis(habits, { immediate: true });
+        const mergedOrgans = { ...demoFallback.organs };
 
-    if (!payload || typeof payload !== 'object') {
-      return { data: localBaseline, source: 'local-engine' };
-    }
-
-    // Merge backend overrides cleanly onto the canonical organ schema
-    const mergedOrgans = { ...localBaseline.organs };
-    if (payload.organs && typeof payload.organs === 'object') {
-      Object.keys(mergedOrgans).forEach((organId) => {
-        if (payload.organs[organId]) {
-          mergedOrgans[organId] = {
-            ...mergedOrgans[organId],
-            ...payload.organs[organId],
-          };
+        if (payload.organs && typeof payload.organs === 'object') {
+          Object.keys(mergedOrgans).forEach((organId) => {
+            if (payload.organs[organId]) {
+              mergedOrgans[organId] = {
+                ...mergedOrgans[organId],
+                ...payload.organs[organId],
+              };
+            }
+          });
         }
-      });
+
+        const organList = demoFallback.organList.map((item) => mergedOrgans[item.id]);
+
+        return {
+          data: {
+            ...demoFallback,
+            ...payload,
+            isDemonstrationData: false,
+            dataLabel: 'FASTAPI ANALYSIS RESPONSE',
+            organs: mergedOrgans,
+            organList,
+            recommendations: Array.isArray(payload.recommendations)
+              ? payload.recommendations
+              : demoFallback.recommendations,
+            analyzedAt: new Date().toISOString(),
+          },
+          source: 'fastapi-ai',
+        };
+      }
+    } catch (error) {
+      if (error?.name === 'AbortError' || error?.code === 'ERR_CANCELED') {
+        throw error;
+      }
+      // Fall through to demonstration mock service if backend fails
     }
-
-    const organList = localBaseline.organList.map((item) => mergedOrgans[item.id]);
-
-    return {
-      data: {
-        ...localBaseline,
-        ...payload,
-        organs: mergedOrgans,
-        organList,
-        recommendations: Array.isArray(payload.recommendations)
-          ? payload.recommendations
-          : localBaseline.recommendations,
-      },
-      source: 'fastapi-ai',
-    };
-  } catch {
-    return { data: localBaseline, source: 'local-engine' };
   }
+
+  const mockData = await runMockLifestyleAnalysis(habits, {
+    signal,
+    immediate: immediateMock,
+  });
+
+  return {
+    data: mockData,
+    source: 'mock-demo',
+  };
 }

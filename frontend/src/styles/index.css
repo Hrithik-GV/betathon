@@ -27,6 +27,18 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Hide native numeric spin arrows for clean editorial inputs */
+input[type="number"].bv-number-input::-webkit-inner-spin-button,
+input[type="number"].bv-number-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type="number"].bv-number-input {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
 /* Swiss Drafting Range Slider */
 input[type="range"].bv-slider {
   -webkit-appearance: none;

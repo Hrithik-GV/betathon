@@ -1,10 +1,10 @@
-import { SimulationProvider } from './context/SimulationContext';
+import { LifestyleProvider } from './context/LifestyleContext';
 import { DashboardPage } from './pages/DashboardPage';
 
 export default function App() {
   return (
-    <SimulationProvider>
+    <LifestyleProvider>
       <DashboardPage />
-    </SimulationProvider>
+    </LifestyleProvider>
   );
 }

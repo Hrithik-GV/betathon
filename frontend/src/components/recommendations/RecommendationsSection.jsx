@@ -1,10 +1,10 @@
 import { motion } from 'framer-motion';
 import { ArrowRight, Check } from 'lucide-react';
-import { useSimulation } from '../../hooks/useSimulation';
+import { useLifestyle } from '../../hooks/useLifestyle';
 import { getStatusMeta, toRomanNumeral } from '../../utilities/formatters';
 
 export function RecommendationsSection() {
-  const { analysis, applyRecommendationPatch } = useSimulation();
+  const { analysis, isAnalyzing, applyRecommendationPatch } = useLifestyle();
   const systemicMeta = getStatusMeta(analysis.systemicStatus);
 
   return (
@@ -16,14 +16,14 @@ export function RecommendationsSection() {
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#202420]/15 px-4 py-3.5 sm:px-6">
         <div>
           <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#595E59]">
-            03 / Corrective Protocol
+            03 / Habit Adjustments
           </div>
           <h2 className="mt-1 font-serif text-2xl font-normal text-[#202420]">
-            Targeted Lifestyle Adjustments
+            Exploratory Lifestyle Suggestions
           </h2>
         </div>
-        <div className="text-[11px] text-[#595E59]">
-          Ordered by projected physiological impact
+        <div className="font-mono text-[10px] uppercase tracking-wider text-[#595E59]">
+          {analysis.isDemonstrationData ? 'Demonstration Data · Non-Clinical' : 'AI Analysis'}
         </div>
       </div>
 
@@ -33,13 +33,16 @@ export function RecommendationsSection() {
         <div className="flex flex-col justify-between border-b border-[#202420]/15 bg-[#E7E5DF]/40 p-5 sm:p-6 lg:col-span-4 lg:border-b-0 lg:border-r">
           <div>
             <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]">
-              Systemic Synthesis
+              Illustrative Habit Index
             </div>
             <div className="mt-3 flex items-baseline gap-3">
               <span className="font-serif text-4xl font-normal tabular-nums text-[#202420]">
                 {analysis.systemicScore}
               </span>
-              <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: systemicMeta.hex }}>
+              <span
+                className="text-xs font-semibold uppercase tracking-wider"
+                style={{ color: systemicMeta.hex }}
+              >
                 {systemicMeta.label}
               </span>
             </div>
@@ -49,7 +52,7 @@ export function RecommendationsSection() {
           </div>
 
           <div className="mt-6 border-t border-[#202420]/12 pt-4 text-[11px] leading-relaxed text-[#595E59]">
-            Applying a recommendation updates the corresponding habit parameter immediately so you can observe real-time organ shifts in the 3D specimen.
+            {analysis.disclaimer}
           </div>
         </div>
 
@@ -66,7 +69,7 @@ export function RecommendationsSection() {
               <div className="flex-1">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]">
                   <span className="font-mono text-[#202420]">
-                    Protocol {toRomanNumeral(index + 1)}
+                    Note {toRomanNumeral(index + 1)}
                   </span>
                   <span className="text-[#202420]/25">/</span>
                   <span>{rec.targetOrgans.join(' · ')}</span>
@@ -86,8 +89,9 @@ export function RecommendationsSection() {
                 {rec.patch ? (
                   <button
                     type="button"
+                    disabled={isAnalyzing}
                     onClick={() => applyRecommendationPatch(rec.patch)}
-                    className="inline-flex items-center gap-2 border border-[#202420] bg-[#F5F3ED] px-3.5 py-2 text-xs font-medium text-[#202420] transition-colors hover:bg-[#202420] hover:text-[#F5F3ED]"
+                    className="inline-flex items-center gap-2 border border-[#202420] bg-[#F5F3ED] px-3.5 py-2 text-xs font-medium text-[#202420] transition-colors hover:bg-[#202420] hover:text-[#F5F3ED] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#202420] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <span>{rec.actionLabel}</span>
                     <ArrowRight className="h-3.5 w-3.5" />

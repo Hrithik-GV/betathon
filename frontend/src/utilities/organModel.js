@@ -1,4 +1,4 @@
-import { scoreToStatus } from './formatters';
+import { scoreToStatus } from './formatters.js';
 
 export const ORGANS_CATALOG = [
   {
@@ -6,143 +6,175 @@ export const ORGANS_CATALOG = [
     code: 'ORG-01',
     name: 'Neurological & Cognitive',
     shortName: 'Brain',
-    latinName: 'Encephalon · Prefrontal & Glymphatic Axis',
+    latinName: 'Encephalon · Rest & Focus Axis',
     anchor: [0, 1.56, 0.01],
     focusTarget: [0, 1.54, 0],
     cameraOffset: [0.35, 1.62, 1.35],
     meshKeywords: ['brain', 'cranium', 'head', 'neural', 'encephalon'],
     radius: 0.09,
     summary:
-      'Governs executive clarity, circadian architecture, and overnight metabolic waste clearance.',
+      'Responds closely to nightly sleep duration, screen exposure, hydration, and daily mental stress.',
   },
   {
     id: 'heart',
     code: 'ORG-02',
-    name: 'Cardiovascular Pump',
+    name: 'Cardiovascular System',
     shortName: 'Heart',
-    latinName: 'Cor · Myocardial & Autonomic Tone',
+    latinName: 'Cor · Circulation & Rhythm',
     anchor: [0.035, 1.15, 0.06],
     focusTarget: [0, 1.14, 0.02],
     cameraOffset: [0.45, 1.22, 1.45],
     meshKeywords: ['heart', 'cardio', 'myocardium', 'cor'],
     radius: 0.068,
     summary:
-      'Maintains systemic perfusion pressure, heart-rate variability, and vascular elasticity.',
+      'Reflects daily movement habits, perceived stress load, restorative sleep, and smoking exposure.',
   },
   {
     id: 'lungs',
     code: 'ORG-03',
-    name: 'Pulmonary Exchange',
+    name: 'Pulmonary System',
     shortName: 'Lungs',
-    latinName: 'Pulmones · Alveolar Ventilation',
+    latinName: 'Pulmones · Ventilation & Airways',
     anchor: [0, 1.17, 0.01],
     focusTarget: [0, 1.17, 0],
     cameraOffset: [0.55, 1.24, 1.55],
     meshKeywords: ['lung', 'pulmonary', 'respiratory', 'bronch'],
     radius: 0.11,
     summary:
-      'Balances arterial oxygen saturation, carbon dioxide buffering, and mucosal immune defense.',
+      'Sensitive to inhaled irritants, aerobic activity frequency, and daily hydration.',
   },
   {
     id: 'liver',
     code: 'ORG-04',
     name: 'Hepatic Metabolism',
     shortName: 'Liver',
-    latinName: 'Hepar · Enzymatic & Lipid Processing',
+    latinName: 'Hepar · Nutrient & Alcohol Processing',
     anchor: [-0.075, 0.96, 0.045],
     focusTarget: [-0.04, 0.96, 0.02],
     cameraOffset: [-0.55, 1.04, 1.45],
     meshKeywords: ['liver', 'hepatic', 'hepar'],
     radius: 0.072,
     summary:
-      'Orchestrates detoxification pathways, glycogen storage, and post-prandial lipid balance.',
+      'Processes dietary nutrients and alcohol intake while supporting energy storage.',
   },
   {
     id: 'kidneys',
     code: 'ORG-05',
     name: 'Renal Filtration',
     shortName: 'Kidneys',
-    latinName: 'Renes · Electrolyte & Osmotic Balance',
+    latinName: 'Renes · Fluid & Electrolyte Balance',
     anchor: [0, 0.91, -0.055],
     focusTarget: [0, 0.91, -0.02],
     cameraOffset: [-0.7, 0.98, 1.4],
     meshKeywords: ['kidney', 'renal', 'nephr'],
     radius: 0.055,
     summary:
-      'Filters metabolic solutes, stabilizes blood osmolarity, and conserves essential electrolytes.',
+      'Primarily influenced by daily water intake, overall diet quality, and hydration consistency.',
   },
   {
     id: 'gut',
     code: 'ORG-06',
-    name: 'Enteric & Microbiome',
+    name: 'Digestive Tract',
     shortName: 'Gut',
-    latinName: 'Tractus Digestivus · Mucosa & Motility',
+    latinName: 'Tractus Digestivus · Diet & Stress Axis',
     anchor: [0.01, 0.84, 0.055],
     focusTarget: [0, 0.84, 0.02],
     cameraOffset: [0.4, 0.9, 1.48],
     meshKeywords: ['gut', 'stomach', 'intestine', 'digestive', 'colon', 'enteric'],
     radius: 0.088,
     summary:
-      'Integrates nutrient absorption, enteric nerve signaling, and microbial short-chain fatty acid synthesis.',
+      'Shapes nutrient absorption and motility in response to diet quality, stress, hydration, and movement.',
   },
 ];
 
 const clamp = (value, min = 0, max = 100) => Math.max(min, Math.min(max, Math.round(value)));
 
+const DIET_FACTOR = {
+  processed: -16,
+  mixed: -3,
+  balanced: 10,
+  'whole-food': 18,
+};
+
+const SMOKING_PENALTY = {
+  none: 6,
+  occasional: -12,
+  daily: -28,
+};
+
+const ALCOHOL_PENALTY = {
+  none: 6,
+  occasional: -4,
+  moderate: -12,
+  frequent: -24,
+};
+
 function buildDriver(label, impact, detail) {
   return {
     label,
     direction: impact >= 0 ? 'positive' : 'negative',
-    magnitude: Math.abs(Math.round(impact)),
     detail,
   };
 }
 
+function qualitativeLevel(score, labels = ['High Load', 'Moderate', 'Well Supported']) {
+  if (score >= 74) return labels[2];
+  if (score >= 52) return labels[1];
+  return labels[0];
+}
+
 /**
- * Deterministic physiological evaluation engine used instantaneously in the browser
- * and as a seamless fallback when Member 2's FastAPI service is offline.
+ * Generates illustrative demonstration data mapping the 8 lifestyle inputs
+ * to general organ-habit relationships. Not a medical diagnosis or clinical score.
  */
-export function evaluateOrganPhysiology(habits) {
+export function buildDemonstrationAnalysis(habits) {
   const {
     sleepHours,
-    hydrationLiters,
+    waterIntakeLiters,
     activityMinutes,
-    nutritionScore,
+    dietQuality,
     stressLevel,
-    exposureLevel,
+    screenTimeHours,
+    smokingHabit,
+    alcoholConsumption,
   } = habits;
 
-  // Normalized sub-factors
   const sleepDelta =
     sleepHours >= 7 && sleepHours <= 9
-      ? 16
+      ? 15
       : sleepHours < 7
         ? (sleepHours - 7) * 11
-        : -(sleepHours - 9) * 5;
-  const hydrationFactor =
-    hydrationLiters >= 2.0 && hydrationLiters <= 3.3
+        : -(sleepHours - 9) * 4;
+
+  const waterFactor =
+    waterIntakeLiters >= 2.0 && waterIntakeLiters <= 3.4
       ? 14
-      : hydrationLiters < 2.0
-        ? (hydrationLiters - 2.0) * 16
-        : -(hydrationLiters - 3.3) * 6;
+      : waterIntakeLiters < 2.0
+        ? (waterIntakeLiters - 2.0) * 16
+        : -(waterIntakeLiters - 3.4) * 5;
+
   const activityFactor =
     activityMinutes >= 30
-      ? Math.min(18, 6 + (activityMinutes - 30) * 0.28)
+      ? Math.min(18, 6 + (activityMinutes - 30) * 0.24)
       : (activityMinutes - 30) * 0.6;
-  const nutritionFactor = (nutritionScore - 60) * 0.42;
-  const stressPenalty = (stressLevel - 3) * -4.2;
-  const exposurePenalty = exposureLevel === 0 ? 6 : exposureLevel === 1 ? -9 : -22;
+
+  const dietFactor = DIET_FACTOR[dietQuality] ?? 0;
+  const stressPenalty = (stressLevel - 3) * -4.0;
+  const screenFactor =
+    screenTimeHours <= 6 ? 6 : Math.max(-18, -(screenTimeHours - 6) * 2.4);
+  const smokeFactor = SMOKING_PENALTY[smokingHabit] ?? 0;
+  const alcoholFactor = ALCOHOL_PENALTY[alcoholConsumption] ?? 0;
 
   const organs = {};
 
   // 1. Brain
   const brainScore = clamp(
     64 +
-      sleepDelta * 1.25 +
-      hydrationFactor * 0.65 +
-      stressPenalty * 0.95 +
-      activityFactor * 0.45 +
-      exposurePenalty * 0.35
+      sleepDelta * 1.1 +
+      screenFactor * 0.95 +
+      waterFactor * 0.55 +
+      stressPenalty * 0.85 +
+      activityFactor * 0.4
   );
   organs.brain = {
     ...ORGANS_CATALOG[0],
@@ -150,39 +182,39 @@ export function evaluateOrganPhysiology(habits) {
     status: scoreToStatus(brainScore),
     metrics: [
       {
-        label: 'Glymphatic Clearance',
-        value: `${clamp(50 + sleepDelta * 2.2)}%`,
+        label: 'Rest Recovery Link',
+        value: sleepHours >= 7 ? 'Supportive' : 'Truncated',
       },
       {
-        label: 'Cortical Focus',
-        value: `${clamp(58 + sleepDelta * 1.1 + hydrationFactor * 0.9 + stressPenalty * 0.7)}/100`,
+        label: 'Screen Fatigue Link',
+        value: screenTimeHours <= 6 ? 'Low' : screenTimeHours <= 9 ? 'Moderate' : 'High',
       },
       {
-        label: 'Allostatic Load',
+        label: 'Stress Tension',
         value: stressLevel >= 7 ? 'Elevated' : stressLevel >= 4 ? 'Moderate' : 'Low',
       },
     ],
     drivers: [
       buildDriver(
-        'Sleep architecture',
-        sleepDelta * 1.25,
+        'Sleep duration',
+        sleepDelta,
         sleepHours >= 7
-          ? `${sleepHours}h supports deep-wave cerebrospinal clearance.`
-          : `${sleepHours}h curtails REM consolidation and raises neural fatigue.`
+          ? `${sleepHours} hrs/night aligns with typical restorative rest patterns.`
+          : `${sleepHours} hrs/night leaves limited time for overnight cognitive recovery.`
       ),
       buildDriver(
-        'Cortisol load',
-        stressPenalty * 0.95,
-        stressLevel <= 4
-          ? 'Balanced autonomic tone preserves prefrontal executive function.'
-          : 'Sustained sympathetic arousal narrows working-memory bandwidth.'
+        'Daily screen exposure',
+        screenFactor,
+        screenTimeHours <= 6
+          ? `${screenTimeHours} hrs/day keeps visual and mental screen load moderate.`
+          : `${screenTimeHours} hrs/day increases sustained cognitive and visual demand.`
       ),
       buildDriver(
-        'Cerebral hydration',
-        hydrationFactor * 0.65,
-        hydrationLiters >= 2.0
-          ? 'Adequate plasma volume supports stable neurovascular perfusion.'
-          : 'Mild hypohydration increases perceived cognitive effort.'
+        'Stress & hydration',
+        stressPenalty + waterFactor * 0.5,
+        stressLevel <= 4 && waterIntakeLiters >= 2.0
+          ? 'Calm stress level and steady water intake support daily focus.'
+          : 'Elevated tension or lower fluid intake adds to perceived mental fatigue.'
       ),
     ],
   };
@@ -191,10 +223,11 @@ export function evaluateOrganPhysiology(habits) {
   const heartScore = clamp(
     65 +
       activityFactor * 1.15 +
-      sleepDelta * 0.8 +
-      stressPenalty * 1.05 +
-      nutritionFactor * 0.55 +
-      exposurePenalty * 0.6
+      sleepDelta * 0.7 +
+      stressPenalty * 0.95 +
+      dietFactor * 0.5 +
+      smokeFactor * 0.65 +
+      alcoholFactor * 0.45
   );
   organs.heart = {
     ...ORGANS_CATALOG[1],
@@ -202,39 +235,39 @@ export function evaluateOrganPhysiology(habits) {
     status: scoreToStatus(heartScore),
     metrics: [
       {
-        label: 'Autonomic HRV Tone',
-        value: `${clamp(54 + activityFactor * 1.3 + stressPenalty * 1.1 + sleepDelta * 0.7)} ms`,
+        label: 'Activity Support',
+        value: activityMinutes >= 30 ? 'Active' : 'Sedentary',
       },
       {
-        label: 'Resting Strain',
-        value: heartScore >= 74 ? 'Low' : heartScore >= 52 ? 'Guarded' : 'Elevated',
+        label: 'Habit Strain',
+        value: qualitativeLevel(heartScore, ['Elevated', 'Moderate', 'Low']),
       },
       {
-        label: 'Vascular Reserve',
-        value: `${clamp(60 + activityFactor * 1.1 + nutritionFactor * 0.7 + exposurePenalty * 0.5)}%`,
+        label: 'Irritant Load',
+        value: smokingHabit === 'none' && alcoholConsumption === 'none' ? 'Minimal' : 'Present',
       },
     ],
     drivers: [
       buildDriver(
-        'Aerobic conditioning',
-        activityFactor * 1.15,
+        'Daily movement',
+        activityFactor,
         activityMinutes >= 30
-          ? `${activityMinutes} min/day strengthens stroke volume and endothelial nitric oxide.`
-          : 'Low daily movement reduces peripheral vascular compliance.'
+          ? `${activityMinutes} min/day supports regular circulatory conditioning.`
+          : `${activityMinutes} min/day offers minimal daily aerobic stimulation.`
       ),
       buildDriver(
-        'Sympathetic drive',
-        stressPenalty * 1.05,
-        stressLevel <= 4
-          ? 'Restrained stress keeps resting heart rate variability resilient.'
-          : 'Chronic catecholamine signaling elevates myocardial workload.'
+        'Stress & sleep balance',
+        stressPenalty + sleepDelta * 0.6,
+        stressLevel <= 4 && sleepHours >= 7
+          ? 'Restrained stress and full rest support calm resting demand.'
+          : 'Higher stress or shorter sleep increases daily cardiovascular workload.'
       ),
       buildDriver(
-        'Overnight recovery',
-        sleepDelta * 0.8,
-        sleepHours >= 7
-          ? 'Full nocturnal blood-pressure dipping reduces arterial wall shear.'
-          : 'Truncated sleep blunts nocturnal parasympathetic rebound.'
+        'Smoking & alcohol habits',
+        smokeFactor + alcoholFactor * 0.5,
+        smokingHabit === 'none' && alcoholConsumption === 'none'
+          ? 'No smoking or regular alcohol load detected in current inputs.'
+          : 'Tobacco or frequent alcohol exposure adds avoidable vascular strain.'
       ),
     ],
   };
@@ -242,10 +275,10 @@ export function evaluateOrganPhysiology(habits) {
   // 3. Lungs
   const lungsScore = clamp(
     68 +
-      activityFactor * 1.1 +
-      exposurePenalty * 1.15 +
-      hydrationFactor * 0.4 +
-      stressPenalty * 0.35
+      activityFactor * 1.05 +
+      smokeFactor * 1.3 +
+      waterFactor * 0.35 +
+      screenFactor * 0.2
   );
   organs.lungs = {
     ...ORGANS_CATALOG[2],
@@ -253,39 +286,39 @@ export function evaluateOrganPhysiology(habits) {
     status: scoreToStatus(lungsScore),
     metrics: [
       {
-        label: 'Ventilatory Efficiency',
-        value: `${clamp(62 + activityFactor * 1.2 + exposurePenalty * 0.8)}%`,
+        label: 'Airway Exposure',
+        value: smokingHabit === 'none' ? 'Clear' : smokingHabit === 'occasional' ? 'Mild Load' : 'High Load',
       },
       {
-        label: 'Mucosal Clearance',
-        value: `${clamp(64 + hydrationFactor * 1.1 + exposurePenalty * 1.1)}%`,
+        label: 'Aerobic Demand',
+        value: activityMinutes >= 30 ? 'Engaged' : 'Low',
       },
       {
-        label: 'Airway Irritant Load',
-        value: exposureLevel === 0 ? 'Minimal' : exposureLevel === 1 ? 'Mild' : 'High',
+        label: 'Hydration Support',
+        value: waterIntakeLiters >= 2.0 ? 'Adequate' : 'Low',
       },
     ],
     drivers: [
       buildDriver(
-        'Cardiorespiratory demand',
-        activityFactor * 1.1,
+        'Smoking habit',
+        smokeFactor,
+        smokingHabit === 'none'
+          ? 'Zero smoking exposure keeps airway surfaces free of smoke irritants.'
+          : 'Inhaled smoke directly irritates respiratory lining and slows clearance.'
+      ),
+      buildDriver(
+        'Physical activity',
+        activityFactor,
         activityMinutes >= 30
-          ? 'Regular diaphragmatic excursion recruits basal alveolar units.'
-          : 'Shallow sedentary breathing limits maximal gas-exchange reserve.'
+          ? `${activityMinutes} min/day encourages deeper breathing and ventilatory engagement.`
+          : 'Sedentary routines keep breathing shallow through most of the day.'
       ),
       buildDriver(
-        'Inhalant & systemic load',
-        exposurePenalty * 1.15,
-        exposureLevel === 0
-          ? 'Clear bronchial mucosa maintains rapid ciliary transport.'
-          : 'Exposure irritates epithelial lining and slows mucociliary clearance.'
-      ),
-      buildDriver(
-        'Airway hydration',
-        hydrationFactor * 0.4,
-        hydrationLiters >= 2.0
-          ? 'Well-hydrated surfactant layer aids alveolar compliance.'
-          : 'Lower fluid intake thickens respiratory tract secretions.'
+        'Fluid intake',
+        waterFactor,
+        waterIntakeLiters >= 2.0
+          ? 'Steady fluid intake supports normal airway moisture.'
+          : 'Lower hydration can leave respiratory secretions thicker.'
       ),
     ],
   };
@@ -293,11 +326,11 @@ export function evaluateOrganPhysiology(habits) {
   // 4. Liver
   const liverScore = clamp(
     66 +
-      nutritionFactor * 1.15 +
-      exposurePenalty * 1.25 +
-      hydrationFactor * 0.5 +
-      sleepDelta * 0.45 +
-      activityFactor * 0.4
+      dietFactor * 1.0 +
+      alcoholFactor * 1.3 +
+      waterFactor * 0.4 +
+      activityFactor * 0.4 +
+      sleepDelta * 0.35
   );
   organs.liver = {
     ...ORGANS_CATALOG[3],
@@ -305,51 +338,57 @@ export function evaluateOrganPhysiology(habits) {
     status: scoreToStatus(liverScore),
     metrics: [
       {
-        label: 'Metabolic Throughput',
-        value: `${clamp(60 + nutritionFactor * 1.0 + activityFactor * 0.6)}%`,
+        label: 'Alcohol Processing',
+        value:
+          alcoholConsumption === 'none'
+            ? 'Unburdened'
+            : alcoholConsumption === 'occasional'
+              ? 'Light'
+              : 'Elevated',
       },
       {
-        label: 'Detoxification Reserve',
-        value: `${clamp(64 + exposurePenalty * 1.3 + hydrationFactor * 0.6)}%`,
+        label: 'Dietary Load',
+        value:
+          dietQuality === 'whole-food' || dietQuality === 'balanced' ? 'Balanced' : 'Heavy',
       },
       {
-        label: 'Glycemic Buffering',
-        value: nutritionScore >= 70 ? 'Steady' : nutritionScore >= 50 ? 'Variable' : 'Taxed',
+        label: 'Overall Support',
+        value: qualitativeLevel(liverScore),
       },
     ],
     drivers: [
       buildDriver(
-        'Alcohol / toxin clearance',
-        exposurePenalty * 1.25,
-        exposureLevel === 0
-          ? 'Minimal xenobiotic burden frees Phase I/II enzymatic capacity.'
-          : 'Prioritizing toxin oxidation shifts hepatic lipid metabolism.'
+        'Alcohol consumption',
+        alcoholFactor,
+        alcoholConsumption === 'none'
+          ? 'No alcohol intake keeps hepatic processing focused on normal metabolism.'
+          : 'Alcohol requires dedicated enzymatic clearance ahead of other nutrients.'
       ),
       buildDriver(
-        'Whole-food nutrient profile',
-        nutritionFactor * 1.15,
-        nutritionScore >= 70
-          ? 'High phytonutrient and low refined-sugar load eases hepatic lipogenesis.'
-          : 'Refined carbohydrates increase de novo triglyceride synthesis.'
+        'Diet quality',
+        dietFactor,
+        dietQuality === 'whole-food' || dietQuality === 'balanced'
+          ? 'Balanced whole-food meals ease routine metabolic processing.'
+          : 'Highly processed foods increase refined sugar and fat processing demand.'
       ),
       buildDriver(
-        'Circadian liver clock',
-        sleepDelta * 0.45,
-        sleepHours >= 7
-          ? 'Consistent rest aligns nocturnal glycogenolysis and bile synthesis.'
-          : 'Short sleep disrupts peripheral insulin sensitivity.'
+        'Activity & rest',
+        activityFactor + sleepDelta,
+        activityMinutes >= 30 && sleepHours >= 7
+          ? 'Movement and consistent sleep support healthy daily metabolic rhythm.'
+          : 'Low movement or short sleep can slow daily metabolic turnover.'
       ),
     ],
   };
 
   // 5. Kidneys
   const kidneysScore = clamp(
-    64 +
-      hydrationFactor * 1.55 +
-      nutritionFactor * 0.5 +
-      stressPenalty * 0.45 +
-      exposurePenalty * 0.55 +
-      activityFactor * 0.35
+    65 +
+      waterFactor * 1.55 +
+      dietFactor * 0.45 +
+      alcoholFactor * 0.5 +
+      stressPenalty * 0.35 +
+      activityFactor * 0.3
   );
   organs.kidneys = {
     ...ORGANS_CATALOG[4],
@@ -357,39 +396,39 @@ export function evaluateOrganPhysiology(habits) {
     status: scoreToStatus(kidneysScore),
     metrics: [
       {
-        label: 'Osmotic Clearance',
-        value: `${clamp(56 + hydrationFactor * 1.8)}%`,
+        label: 'Hydration Status',
+        value: waterIntakeLiters >= 2.0 ? 'Adequate' : waterIntakeLiters >= 1.3 ? 'Borderline' : 'Low',
       },
       {
-        label: 'Solute Concentration',
-        value: hydrationLiters >= 2.0 ? 'Balanced' : hydrationLiters >= 1.3 ? 'Elevated' : 'Concentrated',
+        label: 'Fluid Turnover',
+        value: `${waterIntakeLiters.toFixed(1)} L/day`,
       },
       {
-        label: 'Vascular Perfusion',
-        value: `${clamp(62 + activityFactor * 0.7 + stressPenalty * 0.5 + hydrationFactor * 0.8)}%`,
+        label: 'Dietary Balance',
+        value: dietQuality === 'processed' ? 'Salty/Dense' : 'Balanced',
       },
     ],
     drivers: [
       buildDriver(
-        'Fluid turnover',
-        hydrationFactor * 1.55,
-        hydrationLiters >= 2.0
-          ? `${hydrationLiters.toFixed(1)} L/day maintains steady glomerular filtration without concentration strain.`
-          : `${hydrationLiters.toFixed(1)} L/day elevates antidiuretic hormone and solute density.`
+        'Daily water intake',
+        waterFactor,
+        waterIntakeLiters >= 2.0
+          ? `${waterIntakeLiters.toFixed(1)} L/day supports steady fluid filtration without concentration.`
+          : `${waterIntakeLiters.toFixed(1)} L/day requires greater water conservation during filtration.`
       ),
       buildDriver(
-        'Dietary sodium & solute load',
-        nutritionFactor * 0.5,
-        nutritionScore >= 70
-          ? 'Whole foods provide potassium-rich buffering for renal tubules.'
-          : 'Processed dietary load increases sodium reabsorption demand.'
+        'Diet & alcohol balance',
+        dietFactor + alcoholFactor,
+        dietQuality !== 'processed' && alcoholConsumption === 'none'
+          ? 'Balanced meals and minimal alcohol reduce extra solute concentration.'
+          : 'Processed foods or alcohol increase fluid conservation demand.'
       ),
       buildDriver(
-        'Perfusion pressure',
-        stressPenalty * 0.45,
-        stressLevel <= 4
-          ? 'Calm vascular tone protects delicate glomerular capillaries.'
-          : 'Repeated sympathetic spikes elevate afferent arteriolar pressure.'
+        'Daily movement',
+        activityFactor,
+        activityMinutes >= 30
+          ? 'Consistent movement supports healthy systemic circulation.'
+          : 'Prolonged sitting slows peripheral fluid circulation.'
       ),
     ],
   };
@@ -397,11 +436,11 @@ export function evaluateOrganPhysiology(habits) {
   // 6. Gut
   const gutScore = clamp(
     65 +
-      nutritionFactor * 1.2 +
-      stressPenalty * 0.9 +
-      hydrationFactor * 0.55 +
-      activityFactor * 0.6 +
-      exposurePenalty * 0.5
+      dietFactor * 1.15 +
+      stressPenalty * 0.85 +
+      waterFactor * 0.55 +
+      activityFactor * 0.55 +
+      alcoholFactor * 0.45
   );
   organs.gut = {
     ...ORGANS_CATALOG[5],
@@ -409,39 +448,44 @@ export function evaluateOrganPhysiology(habits) {
     status: scoreToStatus(gutScore),
     metrics: [
       {
-        label: 'Motility Rhythm',
-        value: `${clamp(58 + activityFactor * 0.9 + hydrationFactor * 0.8 + stressPenalty * 0.6)}%`,
+        label: 'Diet Fiber Link',
+        value:
+          dietQuality === 'whole-food'
+            ? 'Rich'
+            : dietQuality === 'balanced'
+              ? 'Adequate'
+              : 'Low',
       },
       {
-        label: 'Mucosal Integrity',
-        value: `${clamp(60 + nutritionFactor * 1.1 + exposurePenalty * 0.7 + stressPenalty * 0.6)}%`,
+        label: 'Motility Support',
+        value: activityMinutes >= 30 && waterIntakeLiters >= 2.0 ? 'Active' : 'Slowed',
       },
       {
-        label: 'Enteric Tone',
-        value: stressLevel >= 7 ? 'Reactive' : stressLevel >= 4 ? 'Sensitive' : 'Composed',
+        label: 'Stress Reactivity',
+        value: stressLevel >= 7 ? 'Elevated' : stressLevel >= 4 ? 'Moderate' : 'Calm',
       },
     ],
     drivers: [
       buildDriver(
-        'Dietary fiber & diversity',
-        nutritionFactor * 1.2,
-        nutritionScore >= 70
-          ? 'Prebiotic fiber sustains mucosal butyrate and tight-junction integrity.'
-          : 'Low whole-food density reduces short-chain fatty acid production.'
+        'Diet quality',
+        dietFactor,
+        dietQuality === 'whole-food' || dietQuality === 'balanced'
+          ? 'Whole-food fiber supports digestive regularity and microbial diversity.'
+          : 'Low-fiber processed meals reduce substrate for beneficial gut activity.'
       ),
       buildDriver(
-        'Brain-gut axis',
-        stressPenalty * 0.9,
+        'Stress level',
+        stressPenalty,
         stressLevel <= 4
-          ? 'Parasympathetic vagal tone supports steady digestive secretion.'
-          : 'High stress alters visceral sensitivity and slows gastric coordination.'
+          ? 'Lower stress helps maintain steady digestive coordination.'
+          : 'High stress commonly disrupts gut motility and digestive comfort.'
       ),
       buildDriver(
-        'Peristaltic movement',
-        activityFactor * 0.6 + hydrationFactor * 0.55,
-        activityMinutes >= 30 && hydrationLiters >= 2.0
-          ? 'Daily movement and hydration support smooth colonic transit.'
-          : 'Combined low movement and fluid intake slow intestinal motility.'
+        'Movement & water',
+        activityFactor + waterFactor,
+        activityMinutes >= 30 && waterIntakeLiters >= 2.0
+          ? 'Regular movement and hydration help keep transit smooth.'
+          : 'Low activity and lower water intake can slow digestive transit.'
       ),
     ],
   };
@@ -451,14 +495,16 @@ export function evaluateOrganPhysiology(habits) {
     organList.reduce((sum, item) => sum + item.score, 0) / organList.length
   );
 
-  const recommendations = generateRecommendations(habits, organs);
-
   return {
+    isDemonstrationData: true,
+    dataLabel: 'DEMONSTRATION DATA · ILLUSTRATIVE HABIT SIMULATION',
+    disclaimer:
+      'Demonstration simulation only. Illustrates general lifestyle-system relationships and does not provide medical diagnosis or clinical health scores.',
     systemicScore,
     systemicStatus: scoreToStatus(systemicScore),
     organs,
     organList,
-    recommendations,
+    recommendations: generateDemonstrationRecommendations(habits, organs),
     summaryNarrative: buildSummaryNarrative(systemicScore, organList),
   };
 }
@@ -468,16 +514,16 @@ function buildSummaryNarrative(systemicScore, organList) {
   const lowest = sorted[0];
   const highest = sorted[sorted.length - 1];
 
-  if (systemicScore >= 78) {
-    return `Systemic equilibrium is well supported (${systemicScore}/100). ${highest.shortName} resilience leads at ${highest.score}/100, while ${lowest.shortName.toLowerCase()} remains the primary margin for refinement (${lowest.score}/100).`;
+  if (systemicScore >= 76) {
+    return `Demonstration summary: current habits broadly support all six systems (illustrative index ${systemicScore}/100). ${highest.shortName} shows the strongest habit alignment, with ${lowest.shortName.toLowerCase()} offering the main area for fine-tuning.`;
   }
-  if (systemicScore >= 58) {
-    return `Moderate adaptive compensation across systems (${systemicScore}/100). ${lowest.shortName} exhibits the earliest strain (${lowest.score}/100) relative to stronger ${highest.shortName.toLowerCase()} reserve (${highest.score}/100).`;
+  if (systemicScore >= 56) {
+    return `Demonstration summary: moderate habit load across systems (illustrative index ${systemicScore}/100). ${lowest.shortName} shows the earliest relative strain compared with ${highest.shortName.toLowerCase()}.`;
   }
-  return `Elevated multi-organ strain (${systemicScore}/100). ${lowest.shortName} (${lowest.score}/100) and ${sorted[1].shortName.toLowerCase()} (${sorted[1].score}/100) bear the steepest cumulative load under current habits.`;
+  return `Demonstration summary: elevated cumulative habit load (illustrative index ${systemicScore}/100). ${lowest.shortName} and ${sorted[1].shortName.toLowerCase()} carry the heaviest combined lifestyle pressure under these inputs.`;
 }
 
-function generateRecommendations(habits, organs) {
+function generateDemonstrationRecommendations(habits, organs) {
   const candidates = [];
 
   if (habits.sleepHours < 7.5) {
@@ -485,28 +531,28 @@ function generateRecommendations(habits, organs) {
     candidates.push({
       id: 'rec-sleep',
       priorityScore: (7.5 - habits.sleepHours) * 18,
-      title: 'Extend Nocturnal Recovery Window',
+      title: 'Extend Nightly Sleep Window',
       targetOrgans: ['Brain', 'Heart'],
       rationale:
-        'Adding an hour of consolidated sleep restores slow-wave glymphatic clearance and lowers overnight cardiovascular sympathetic tone.',
+        'Moving closer to 7.5–8.0 hours of nightly sleep is associated with better daytime cognitive clarity and calmer autonomic recovery.',
       actionLabel: `Set sleep to ${target} hrs`,
       patch: { sleepHours: target },
-      impactEstimate: `+${Math.round((target - habits.sleepHours) * 8)} pts neural & cardiac resilience`,
+      impactEstimate: 'Supports Brain & Heart',
     });
   }
 
-  if (habits.hydrationLiters < 2.2) {
-    const target = Math.min(2.5, Number((habits.hydrationLiters + 0.6).toFixed(1)));
+  if (habits.waterIntakeLiters < 2.1) {
+    const target = Math.min(2.4, Number((habits.waterIntakeLiters + 0.6).toFixed(1)));
     candidates.push({
-      id: 'rec-hydration',
-      priorityScore: (2.2 - habits.hydrationLiters) * 24,
-      title: 'Normalize Daily Osmotic Intake',
+      id: 'rec-water',
+      priorityScore: (2.1 - habits.waterIntakeLiters) * 24,
+      title: 'Increase Daily Water Intake',
       targetOrgans: ['Kidneys', 'Brain', 'Gut'],
       rationale:
-        'Raising fluid intake toward 2.2–2.5 L reduces urinary solute concentration, stabilizes plasma volume, and eases colonic transit.',
-      actionLabel: `Raise hydration to ${target.toFixed(1)} L`,
-      patch: { hydrationLiters: target },
-      impactEstimate: `+${Math.round((target - habits.hydrationLiters) * 14)} pts renal filtration tone`,
+        'Raising fluid intake toward 2.1–2.5 L/day eases renal fluid conservation and supports steady digestive transit.',
+      actionLabel: `Set water to ${target.toFixed(1)} L`,
+      patch: { waterIntakeLiters: target },
+      impactEstimate: 'Supports Kidneys & Gut',
     });
   }
 
@@ -515,28 +561,43 @@ function generateRecommendations(habits, organs) {
     candidates.push({
       id: 'rec-activity',
       priorityScore: (35 - habits.activityMinutes) * 1.4,
-      title: 'Introduce Zone-2 Daily Movement',
+      title: 'Add Daily Moderate Movement',
       targetOrgans: ['Heart', 'Lungs', 'Gut'],
       rationale:
-        'Thirty to forty-five minutes of brisk aerobic movement recruits alveolar reserve, improves endothelial elasticity, and stimulates peristalsis.',
-      actionLabel: `Increase activity to ${target} min`,
+        'Aiming for 30–45 minutes of daily physical activity engages pulmonary capacity, circulation, and gut motility.',
+      actionLabel: `Set activity to ${target} min`,
       patch: { activityMinutes: target },
-      impactEstimate: `+${Math.round((target - habits.activityMinutes) * 0.45)} pts cardiopulmonary reserve`,
+      impactEstimate: 'Supports Heart & Lungs',
     });
   }
 
-  if (habits.nutritionScore < 72) {
-    const target = Math.min(85, habits.nutritionScore + 15);
+  if (habits.dietQuality === 'processed' || habits.dietQuality === 'mixed') {
+    const target = habits.dietQuality === 'processed' ? 'mixed' : 'balanced';
     candidates.push({
-      id: 'rec-nutrition',
-      priorityScore: (72 - habits.nutritionScore) * 0.95,
-      title: 'Shift Toward Unrefined Fiber & Micronutrients',
-      targetOrgans: ['Liver', 'Gut'],
+      id: 'rec-diet',
+      priorityScore: habits.dietQuality === 'processed' ? 28 : 16,
+      title: 'Increase Whole-Food & Fiber Proportion',
+      targetOrgans: ['Gut', 'Liver'],
       rationale:
-        'Replacing refined glycemic loads with intact whole foods lowers hepatic triglyceride synthesis and feeds mucosal butyrate producers.',
-      actionLabel: `Lift whole-food index to ${target}%`,
-      patch: { nutritionScore: target },
-      impactEstimate: `+${Math.round((target - habits.nutritionScore) * 0.55)} pts hepatic & enteric stability`,
+        'Shifting meals toward vegetables, intact grains, and minimally processed proteins supports digestive comfort and steady liver metabolism.',
+      actionLabel: `Shift diet to ${target === 'mixed' ? 'Mixed' : 'Balanced'}`,
+      patch: { dietQuality: target },
+      impactEstimate: 'Supports Gut & Liver',
+    });
+  }
+
+  if (habits.screenTimeHours > 7.0) {
+    const target = Math.max(5.0, Number((habits.screenTimeHours - 2.0).toFixed(1)));
+    candidates.push({
+      id: 'rec-screen',
+      priorityScore: (habits.screenTimeHours - 7.0) * 4.5,
+      title: 'Trim Prolonged Screen Exposure',
+      targetOrgans: ['Brain'],
+      rationale:
+        'Reducing continuous screen hours and stepping away before bedtime eases visual fatigue and supports sleep onset.',
+      actionLabel: `Set screen time to ${target} hrs`,
+      patch: { screenTimeHours: target },
+      impactEstimate: 'Eases Brain & Visual Load',
     });
   }
 
@@ -544,45 +605,59 @@ function generateRecommendations(habits, organs) {
     const target = Math.max(3, habits.stressLevel - 2);
     candidates.push({
       id: 'rec-stress',
-      priorityScore: (habits.stressLevel - 3) * 8.5,
-      title: 'De-Escalate Sympathetic Cortisol Tone',
+      priorityScore: (habits.stressLevel - 3) * 8.0,
+      title: 'Lower Daily Stress Load',
       targetOrgans: ['Heart', 'Brain', 'Gut'],
       rationale:
-        'Structured parasympathetic down-regulation (breath pacing, daylight breaks) lowers resting vascular tension and calms enteric reactivity.',
-      actionLabel: `Reduce stress index to ${target}/10`,
+        'Structured breaks, outdoor daylight, and slower breathing can help ease everyday tension across cardiovascular and digestive systems.',
+      actionLabel: `Set stress to ${target}/10`,
       patch: { stressLevel: target },
-      impactEstimate: `+${(habits.stressLevel - target) * 4} pts autonomic balance`,
+      impactEstimate: 'Eases Systemic Tension',
     });
   }
 
-  if (habits.exposureLevel > 0) {
-    const target = Math.max(0, habits.exposureLevel - 1);
+  if (habits.smokingHabit !== 'none') {
+    const target = habits.smokingHabit === 'daily' ? 'occasional' : 'none';
     candidates.push({
-      id: 'rec-exposure',
-      priorityScore: habits.exposureLevel * 22,
-      title: 'Reduce Hepatic & Pulmonary Toxicant Load',
-      targetOrgans: ['Liver', 'Lungs', 'Heart'],
+      id: 'rec-smoking',
+      priorityScore: habits.smokingHabit === 'daily' ? 40 : 24,
+      title: 'Reduce Inhaled Smoke Exposure',
+      targetOrgans: ['Lungs', 'Heart'],
       rationale:
-        'Eliminating alcohol or inhalant irritants immediately restores Phase I/II hepatic enzyme availability and ciliary airway defense.',
-      actionLabel: target === 0 ? 'Set exposure to None' : 'Reduce exposure to Occasional',
-      patch: { exposureLevel: target },
-      impactEstimate: '+14 pts hepatic & airway recovery',
+        'Reducing or eliminating smoking relieves direct airway irritation and lowers circulatory strain.',
+      actionLabel: target === 'none' ? 'Set smoking to None' : 'Reduce to Occasional',
+      patch: { smokingHabit: target },
+      impactEstimate: 'Relieves Lungs & Heart',
+    });
+  }
+
+  if (habits.alcoholConsumption === 'moderate' || habits.alcoholConsumption === 'frequent') {
+    const target = habits.alcoholConsumption === 'frequent' ? 'moderate' : 'occasional';
+    candidates.push({
+      id: 'rec-alcohol',
+      priorityScore: habits.alcoholConsumption === 'frequent' ? 34 : 20,
+      title: 'Moderate Weekly Alcohol Intake',
+      targetOrgans: ['Liver', 'Brain', 'Kidneys'],
+      rationale:
+        'Reducing weekly drinks frees hepatic metabolic bandwidth and supports deeper overnight sleep quality.',
+      actionLabel: `Shift alcohol to ${target === 'moderate' ? 'Moderate' : 'Occasional'}`,
+      patch: { alcoholConsumption: target },
+      impactEstimate: 'Supports Liver & Sleep',
     });
   }
 
   if (candidates.length === 0) {
-    // Maintenance recommendation when user is already in optimal range
     const lowestOrgan = Object.values(organs).sort((a, b) => a.score - b.score)[0];
     candidates.push({
       id: 'rec-maintain',
       priorityScore: 10,
-      title: 'Preserve Current Homeostatic Rhythm',
+      title: 'Maintain Balanced Daily Cadence',
       targetOrgans: [lowestOrgan.shortName, 'Systemic'],
       rationale:
-        'All six anatomical axes sit within nominal resilience bands. Maintain sleep regularity and hydration cadence to lock in autonomic stability.',
-      actionLabel: 'Baseline Optimal',
+        'All eight demonstration parameters sit in supportive bands. Keeping sleep, hydration, and movement steady maintains overall balance.',
+      actionLabel: 'Demonstration Baseline Balanced',
       patch: null,
-      impactEstimate: 'Homeostasis sustained',
+      impactEstimate: 'Habit Balance Sustained',
     });
   }
 

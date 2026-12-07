@@ -16,7 +16,7 @@ export function DashboardPage() {
             Tablet (768px-1279px): 3D Specimen full width, Controls & Monograph side-by-side below
             Mobile (<768px): Stacked single column (3D Specimen -> Controls -> Organ Monograph)
         */}
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-[305px_minmax(0,1fr)_355px] xl:items-start">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-[335px_minmax(0,1fr)_350px] xl:items-start">
           {/* Central 3D Specimen Viewport (shown first on mobile/tablet for immediate visual context, middle column on xl) */}
           <div className="md:col-span-2 xl:order-2 xl:col-span-1">
             <HumanViewport />

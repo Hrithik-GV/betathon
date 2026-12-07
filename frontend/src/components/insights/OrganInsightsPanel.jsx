@@ -1,16 +1,17 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowDownRight, ArrowUpRight, Focus } from 'lucide-react';
-import { useSimulation } from '../../hooks/useSimulation';
+import { useLifestyle } from '../../hooks/useLifestyle';
 import { getStatusMeta } from '../../utilities/formatters';
 
 export function OrganInsightsPanel() {
   const {
     analysis,
+    isAnalyzing,
     selectedOrgan,
     selectedOrganId,
     setSelectedOrganId,
     setCameraView,
-  } = useSimulation();
+  } = useLifestyle();
 
   const statusMeta = getStatusMeta(selectedOrgan.status);
 
@@ -40,6 +41,13 @@ export function OrganInsightsPanel() {
           <span>Locate</span>
         </button>
       </div>
+
+      {/* Explicit Demonstration Data Banner */}
+      {analysis.isDemonstrationData && (
+        <div className="border-b border-[#202420]/12 bg-[#E7E5DF]/70 px-4 py-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-[#595E59]">
+          {analysis.dataLabel}
+        </div>
+      )}
 
       {/* 6-Organ Index Grid */}
       <div className="grid grid-cols-3 border-b border-[#202420]/15 bg-[#E7E5DF]/40">
@@ -86,12 +94,12 @@ export function OrganInsightsPanel() {
         <motion.div
           key={selectedOrgan.id}
           initial={{ opacity: 0, y: 4 }}
-          animate={{ opacity: 1, y: 0 }}
+          animate={{ opacity: isAnalyzing ? 0.6 : 1, y: 0 }}
           exit={{ opacity: 0, y: -4 }}
           transition={{ duration: 0.18, ease: 'easeOut' }}
           className="flex flex-1 flex-col justify-between"
         >
-          {/* Identity & Score */}
+          {/* Identity & Illustrative Indicator */}
           <div className="border-b border-[#202420]/15 px-4 py-4">
             <div className="text-[10px] font-medium uppercase tracking-[0.12em] text-[#595E59]">
               {selectedOrgan.latinName}
@@ -103,11 +111,11 @@ export function OrganInsightsPanel() {
               {selectedOrgan.summary}
             </p>
 
-            {/* Resilience Meter */}
+            {/* Illustrative Habit Alignment Meter */}
             <div className="mt-4">
               <div className="flex items-baseline justify-between">
                 <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]">
-                  Resilience Index
+                  Demo Habit Alignment
                 </span>
                 <div className="flex items-baseline gap-2">
                   <span
@@ -135,7 +143,7 @@ export function OrganInsightsPanel() {
             </div>
           </div>
 
-          {/* 3-Column Functional Indicators */}
+          {/* 3-Column Qualitative Habit Links */}
           <div className="grid grid-cols-3 border-b border-[#202420]/15">
             {selectedOrgan.metrics.map((metric, idx) => (
               <div
@@ -145,7 +153,7 @@ export function OrganInsightsPanel() {
                 <div className="text-[10px] leading-tight text-[#595E59]">
                   {metric.label}
                 </div>
-                <div className="mt-1 tabular-nums text-sm font-semibold text-[#202420]">
+                <div className="mt-1 tabular-nums text-xs font-semibold text-[#202420]">
                   {metric.value}
                 </div>
               </div>
@@ -172,11 +180,11 @@ export function OrganInsightsPanel() {
                         <span>{driver.label}</span>
                       </div>
                       <span
-                        className={`tabular-nums font-mono text-[10px] font-semibold uppercase ${
+                        className={`font-mono text-[10px] font-semibold uppercase ${
                           isPositive ? 'text-[#48634D]' : 'text-[#B84F38]'
                         }`}
                       >
-                        {isPositive ? 'Supportive' : 'Straining'}
+                        {isPositive ? 'Supportive' : 'Load Factor'}
                       </span>
                     </div>
                     <p className="mt-1 pl-5 text-[11px] leading-relaxed text-[#595E59]">

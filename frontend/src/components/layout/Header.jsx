@@ -1,5 +1,5 @@
 import { RefreshCw, RotateCcw } from 'lucide-react';
-import { useSimulation } from '../../hooks/useSimulation';
+import { useLifestyle } from '../../hooks/useLifestyle';
 import { getStatusMeta } from '../../utilities/formatters';
 
 export function Header() {
@@ -7,10 +7,10 @@ export function Header() {
     analysis,
     analysisSource,
     backendConnected,
-    isSyncingBackend,
-    resetHabits,
+    isAnalyzing,
+    resetLifestyle,
     probeBackend,
-  } = useSimulation();
+  } = useLifestyle();
 
   const systemicMeta = getStatusMeta(analysis.systemicStatus);
 
@@ -33,7 +33,7 @@ export function Header() {
 
         {/* Telemetry Readout & Actions */}
         <div className="flex flex-wrap items-center gap-4 sm:gap-6">
-          {/* Systemic Index */}
+          {/* Illustrative Habit Index */}
           <div className="flex items-center gap-2.5 text-xs">
             <span
               className="inline-block h-2 w-2"
@@ -41,7 +41,7 @@ export function Header() {
               aria-hidden="true"
             />
             <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]">
-              Systemic Index
+              Habit Alignment
             </span>
             <span className="tabular-nums font-semibold text-[#202420]">
               {analysis.systemicScore}
@@ -51,7 +51,7 @@ export function Header() {
 
           <span className="hidden h-4 w-px bg-[#202420]/15 md:inline-block" aria-hidden="true" />
 
-          {/* Backend / Local Engine Indicator */}
+          {/* Demonstration / Backend Service Indicator */}
           <button
             type="button"
             onClick={probeBackend}
@@ -66,23 +66,24 @@ export function Header() {
               }`}
             />
             <span>
-              {isSyncingBackend
-                ? 'Syncing AI…'
+              {isAnalyzing
+                ? 'Analyzing…'
                 : analysisSource === 'fastapi-ai'
                   ? 'FastAPI AI'
-                  : 'Local Model'}
+                  : 'Demo Mock Data'}
             </span>
-            <RefreshCw className={`h-2.5 w-2.5 ${isSyncingBackend ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-2.5 w-2.5 ${isAnalyzing ? 'animate-spin' : ''}`} />
           </button>
 
           {/* Reset Action */}
           <button
             type="button"
-            onClick={resetHabits}
-            className="inline-flex items-center gap-1.5 border border-[#202420]/20 bg-[#F5F3ED] px-3 py-1.5 text-[11px] font-medium text-[#202420] transition-colors hover:border-[#202420] hover:bg-[#E7E5DF]"
+            disabled={isAnalyzing}
+            onClick={resetLifestyle}
+            className="inline-flex items-center gap-1.5 border border-[#202420]/20 bg-[#F5F3ED] px-3 py-1.5 text-[11px] font-medium text-[#202420] transition-colors hover:border-[#202420] hover:bg-[#E7E5DF] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <RotateCcw className="h-3 w-3" />
-            <span>Reset Baseline</span>
+            <span>Reset Lifestyle</span>
           </button>
         </div>
       </div>
