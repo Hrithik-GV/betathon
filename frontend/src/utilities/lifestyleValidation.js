@@ -72,24 +72,26 @@ export function validateLifestyleInputs(rawInputs, draftNumbers = {}) {
 }
 
 /**
- * Builds the strict 8-field LifestyleInput JSON payload expected by POST /api/lifestyle/analyze.
- * `junk_food_frequency` is derived internally from logged Nutrition data (defaulting to 'low'
- * when no entries are logged) so the existing backend contract remains intact.
+ * Builds the `LifestyleInput` JSON payload expected by `POST /api/lifestyle/analyze`.
+ * Passes `nutrition_date` (YYYY-MM-DD) so the backend reads confirmed nutrition entries
+ * from `X-Session-Id` instead of relying on removed generic diet tier inputs.
  */
-export function buildApiPayload(inputs, derivedDietTier = 'low') {
-  const safeTier =
-    derivedDietTier === 'high' || derivedDietTier === 'moderate' ? derivedDietTier : 'low';
-
-  return {
+export function buildApiPayload(inputs, { nutritionDate = null } = {}) {
+  const payload = {
     sleep_hours: Number(inputs.sleep_hours),
     water_intake_liters: Number(inputs.water_intake_liters),
     exercise_minutes: Math.round(Number(inputs.exercise_minutes)),
-    junk_food_frequency: safeTier,
     stress_level: String(inputs.stress_level),
     screen_time_hours: Number(inputs.screen_time_hours),
     smoking: Boolean(inputs.smoking),
     alcohol_consumption: String(inputs.alcohol_consumption),
   };
+
+  if (nutritionDate) {
+    payload.nutrition_date = String(nutritionDate);
+  }
+
+  return payload;
 }
 
 /**

@@ -1,4 +1,9 @@
-import { apiClient, normalizeApiError } from './apiClient.js';
+import {
+  apiClient,
+  ensureNutritionSession,
+  getNutritionSessionId,
+  normalizeApiError,
+} from './apiClient.js';
 import {
   buildApiPayload,
   validateBackendAnalysisResponse,
@@ -21,24 +26,52 @@ export async function checkBackendHealth(signal) {
 }
 
 /**
- * Submits validated LifestyleInput JSON to POST /api/lifestyle/analyze,
- * validates the returned LifestyleAnalysis response schema, and returns
- * display-ready data without silently falling back to mock data.
+ * Submits validated LifestyleInput JSON to `POST /api/lifestyle/analyze` with
+ * optional `X-Session-Id` + `nutrition_date`, validates `LifestyleAnalysis`,
+ * and returns display-ready data without silently falling back to mock data.
  */
 export async function fetchBackendLifestyleAnalysis(
   habits,
-  { derivedDietTier = 'low', signal } = {}
+  { nutritionDate = null, signal } = {}
 ) {
-  const payload = buildApiPayload(habits, derivedDietTier);
+  const payload = buildApiPayload(habits, { nutritionDate });
+  let sessionId = getNutritionSessionId();
 
-  try {
-    const response = await apiClient.post('/api/lifestyle/analyze', payload, {
+  if (!sessionId) {
+    try {
+      sessionId = await ensureNutritionSession({ signal });
+    } catch {
+      sessionId = null;
+    }
+  }
+
+  const sendRequest = async (sid) => {
+    const headers = sid ? { 'X-Session-Id': sid } : {};
+    return apiClient.post('/api/lifestyle/analyze', payload, {
+      headers,
       signal,
     });
+  };
+
+  try {
+    let response;
+    try {
+      response = await sendRequest(sessionId);
+    } catch (innerErr) {
+      if (innerErr?.response?.status === 401 && sessionId) {
+        // Session expired on backend: create a fresh session and retry analysis cleanly
+        const freshSid = await ensureNutritionSession({ forceNew: true, signal });
+        response = await sendRequest(freshSid);
+      } else {
+        throw innerErr;
+      }
+    }
 
     const validated = validateBackendAnalysisResponse(response.data);
     return {
       ...formatAnalysisForDisplay(validated, { isDemo: false }),
+      nutrition_summary: validated.nutrition_summary || null,
+      nutrition_assessment: validated.nutrition_assessment || null,
       analyzedAt: new Date().toISOString(),
     };
   } catch (error) {

@@ -1,79 +1,132 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NutritionContext } from '../hooks/useNutrition';
-import {
-  MOCK_PREVIOUS_DAY_LOG,
-  MOCK_SAMPLE_DAY_LOG,
-} from '../services/mockNutritionService';
+import { ensureNutritionSession } from '../services/apiClient';
 import {
   analyzeMealPhotograph,
   analyzePackagedLabelPhotograph,
+  createFoodEntry,
+  deleteFoodEntry,
+  fetchDailyNutritionSummary,
+  fetchFoodEntries,
+  updateDayCompletionStatus,
+  updateFoodEntry,
 } from '../services/nutritionService';
 import { validateImageFileSync } from '../utilities/imageValidation';
 import {
   computeMacroDistribution,
   computeNutritionTotals,
-  deriveApiDietTierFromNutrition,
-  getCurrentTimeHHMM,
+  EMPTY_NUTRITION_TOTALS,
   getTodayDateKey,
   groupEntriesByMeal,
-  shiftDateKey,
 } from '../utilities/nutritionModel';
 
 export function NutritionProvider({ children }) {
   const [selectedDate, setSelectedDate] = useState(() => getTodayDateKey());
-  // Per-date intake records; starts empty until user logs or explicitly loads mock samples
-  const [entriesByDate, setEntriesByDate] = useState({});
+  const [entries, setEntries] = useState([]);
+  const [dailySummary, setDailySummary] = useState({
+    totals: EMPTY_NUTRITION_TOTALS,
+    entryCount: 0,
+    dayComplete: false,
+    containsEstimates: false,
+    estimatedEntryCount: 0,
+    labelDerivedEntryCount: 0,
+    warnings: [],
+    meals: null,
+  });
+
+  const [isLoadingDaily, setIsLoadingDaily] = useState(false);
+  const [dailyError, setDailyError] = useState(null);
+  const [nutritionRevision, setNutritionRevision] = useState(0);
 
   const [activeScanMode, setActiveScanMode] = useState(null); // null | 'meal' | 'packaged' | 'manual'
   const [isScanning, setIsScanning] = useState(false);
   const [scanError, setScanError] = useState(null);
   const [scanPreview, setScanPreview] = useState(null);
 
+  const [isSavingEntry, setIsSavingEntry] = useState(false);
+  const [saveError, setSaveError] = useState(null);
+  const [updatingEntryId, setUpdatingEntryId] = useState(null);
+  const [deletingEntryId, setDeletingEntryId] = useState(null);
+  const [isUpdatingDayComplete, setIsUpdatingDayComplete] = useState(false);
+  const [logActionError, setLogActionError] = useState(null);
+
+  const loadControllerRef = useRef(null);
+  const loadSeqRef = useRef(0);
   const scanControllerRef = useRef(null);
   const scanSeqRef = useRef(0);
-  const lastConfirmRef = useRef({ signature: null, timestamp: 0 });
+  const saveLockRef = useRef(false);
+
+  const refreshDayData = useCallback(
+    async (targetDate = selectedDate) => {
+      const reqId = ++loadSeqRef.current;
+      loadControllerRef.current?.abort();
+      const controller = new AbortController();
+      loadControllerRef.current = controller;
+
+      setIsLoadingDaily(true);
+      setDailyError(null);
+
+      try {
+        const [fetchedEntries, fetchedSummary] = await Promise.all([
+          fetchFoodEntries({ date: targetDate, signal: controller.signal }),
+          fetchDailyNutritionSummary(targetDate, { signal: controller.signal }),
+        ]);
+
+        if (reqId !== loadSeqRef.current || controller.signal.aborted) {
+          return false;
+        }
+
+        setEntries(fetchedEntries);
+        setDailySummary(fetchedSummary);
+        return true;
+      } catch (err) {
+        if (err?.isAborted || reqId !== loadSeqRef.current || controller.signal.aborted) {
+          return false;
+        }
+        setDailyError({
+          code: err?.code || 'LOAD_ERROR',
+          message: err?.message || 'Unable to load daily nutrition records from backend.',
+          retryable: err?.retryable !== false,
+        });
+        return false;
+      } finally {
+        if (reqId === loadSeqRef.current && !controller.signal.aborted) {
+          setIsLoadingDaily(false);
+        }
+      }
+    },
+    [selectedDate]
+  );
+
+  // Ensure session & fetch day log whenever selectedDate changes
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) {
+        refreshDayData(selectedDate);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [refreshDayData, selectedDate]);
 
   useEffect(() => {
     return () => {
+      loadControllerRef.current?.abort();
       scanControllerRef.current?.abort();
     };
   }, []);
 
-  const entries = useMemo(
-    () => entriesByDate[selectedDate] || [],
-    [entriesByDate, selectedDate]
-  );
+  const totals = useMemo(() => {
+    if (dailySummary?.totals) {
+      return dailySummary.totals;
+    }
+    return computeNutritionTotals(entries);
+  }, [dailySummary, entries]);
 
-  const totals = useMemo(() => computeNutritionTotals(entries), [entries]);
   const entriesByMeal = useMemo(() => groupEntriesByMeal(entries), [entries]);
   const macroDistribution = useMemo(() => computeMacroDistribution(totals), [totals]);
-  const derivedDietTier = useMemo(
-    () => deriveApiDietTierFromNutrition(totals, entries.length),
-    [totals, entries.length]
-  );
-  const hasMockEntries = useMemo(
-    () => entries.some((entry) => entry.isMockData),
-    [entries]
-  );
-
-  const isDuplicateGuardHit = useCallback((signature) => {
-    const now = Date.now();
-    if (
-      lastConfirmRef.current.signature === signature &&
-      now - lastConfirmRef.current.timestamp < 900
-    ) {
-      return true;
-    }
-    lastConfirmRef.current = { signature, timestamp: now };
-    return false;
-  }, []);
-
-  const appendEntriesForDate = useCallback((dateKey, newEntries) => {
-    setEntriesByDate((prev) => ({
-      ...prev,
-      [dateKey]: [...(prev[dateKey] || []), ...newEntries],
-    }));
-  }, []);
 
   const openScanPanel = useCallback((mode) => {
     scanControllerRef.current?.abort();
@@ -81,7 +134,10 @@ export function NutritionProvider({ children }) {
     setActiveScanMode(mode);
     setScanError(null);
     setScanPreview(null);
+    setSaveError(null);
     setIsScanning(false);
+    // Warm up session silently when user opens a scanner/manual drawer
+    ensureNutritionSession().catch(() => {});
   }, []);
 
   const closeScanPanel = useCallback(() => {
@@ -90,18 +146,25 @@ export function NutritionProvider({ children }) {
     setActiveScanMode(null);
     setScanError(null);
     setScanPreview(null);
+    setSaveError(null);
     setIsScanning(false);
   }, []);
 
   const clearScanResult = useCallback(() => {
     setScanError(null);
     setScanPreview(null);
+    setSaveError(null);
   }, []);
 
-  const runMealScan = useCallback(async ({ imageFile, mockPresetId } = {}) => {
+  const runMealScan = useCallback(async ({ imageFile } = {}) => {
     const fileCheck = validateImageFileSync(imageFile);
     if (!fileCheck.valid) {
-      setScanError({ code: 'INVALID_IMAGE', message: fileCheck.error });
+      setScanError({
+        code: 'INVALID_IMAGE',
+        message: fileCheck.error,
+        retryable: false,
+        manualEntryAvailable: true,
+      });
       return false;
     }
 
@@ -112,11 +175,11 @@ export function NutritionProvider({ children }) {
 
     setIsScanning(true);
     setScanError(null);
+    setSaveError(null);
     setScanPreview(null);
 
     try {
       const result = await analyzeMealPhotograph(imageFile, {
-        mockPresetId,
         signal: controller.signal,
       });
 
@@ -131,9 +194,11 @@ export function NutritionProvider({ children }) {
         return false;
       }
       setScanError({
-        code: err?.code || 'API_ERROR',
+        code: err?.code || 'SCAN_ERROR',
         message:
-          err?.message || 'Unable to analyze meal photograph. Please try again.',
+          err?.message || 'Unable to analyze meal photograph. Please try again or enter manually.',
+        retryable: err?.retryable !== false,
+        manualEntryAvailable: err?.manualEntryAvailable !== false,
       });
       return false;
     } finally {
@@ -143,10 +208,15 @@ export function NutritionProvider({ children }) {
     }
   }, []);
 
-  const runPackagedScan = useCallback(async ({ imageFile, mockPresetId } = {}) => {
+  const runPackagedScan = useCallback(async ({ imageFile } = {}) => {
     const fileCheck = validateImageFileSync(imageFile);
     if (!fileCheck.valid) {
-      setScanError({ code: 'INVALID_IMAGE', message: fileCheck.error });
+      setScanError({
+        code: 'INVALID_IMAGE',
+        message: fileCheck.error,
+        retryable: false,
+        manualEntryAvailable: true,
+      });
       return false;
     }
 
@@ -157,11 +227,11 @@ export function NutritionProvider({ children }) {
 
     setIsScanning(true);
     setScanError(null);
+    setSaveError(null);
     setScanPreview(null);
 
     try {
       const result = await analyzePackagedLabelPhotograph(imageFile, {
-        mockPresetId,
         signal: controller.signal,
       });
 
@@ -179,7 +249,9 @@ export function NutritionProvider({ children }) {
         code: err?.code || 'LABEL_SCAN_ERROR',
         message:
           err?.message ||
-          'Unable to extract nutritional information from this label photograph. Please try again.',
+          'Unable to extract nutritional information from this label photograph. Please try again or enter manually.',
+        retryable: err?.retryable !== false,
+        manualEntryAvailable: err?.manualEntryAvailable !== false,
       });
       return false;
     } finally {
@@ -189,187 +261,300 @@ export function NutritionProvider({ children }) {
     }
   }, []);
 
+  /**
+   * Saves reviewed meal items to `POST /api/nutrition/entries` sequentially.
+   * Tracks `confirmedLocalIds` across retries so partial failures never duplicate saved items.
+   */
   const confirmMealItems = useCallback(
-    (editedItems, mealCategory, mealTime = getCurrentTimeHHMM()) => {
-      if (!Array.isArray(editedItems) || editedItems.length === 0) return false;
+    async ({ items, scanId, mealCategory, idempotencyKeys = {} }) => {
+      if (saveLockRef.current || !Array.isArray(items) || items.length === 0) {
+        return { ok: false, confirmedIds: [] };
+      }
 
-      const sig = JSON.stringify({
-        type: 'meal_scan',
-        selectedDate,
-        mealCategory,
-        names: editedItems.map((i) => `${i.name}:${i.calories}`),
-      });
-      if (isDuplicateGuardHit(sig)) return false;
+      saveLockRef.current = true;
+      setIsSavingEntry(true);
+      setSaveError(null);
 
-      const timestamp = new Date().toISOString();
-      const newEntries = editedItems.map((item, idx) => ({
-        ...item,
-        entryId: `entry-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
-        mealCategory: mealCategory || 'lunch',
-        mealTime: mealTime || getCurrentTimeHHMM(),
-        sourceType: 'meal_scan',
-        servings: 1,
-        loggedAt: timestamp,
-      }));
+      const confirmedIds = [];
 
-      appendEntriesForDate(selectedDate, newEntries);
-      setScanPreview(null);
-      setScanError(null);
-      setActiveScanMode(null);
-      return true;
+      try {
+        for (const item of items) {
+          if (item.alreadyConfirmed) {
+            confirmedIds.push(item.localKey);
+            continue;
+          }
+
+          await createFoodEntry(
+            {
+              scanId: item.isManualAdded ? null : scanId,
+              sourceItemId: item.isManualAdded ? null : item.item_id,
+              foodName: item.name,
+              mealCategory: mealCategory || 'lunch',
+              consumptionDate: selectedDate,
+              consumedQuantity: item.quantity_value,
+              consumedUnit: item.quantity_unit,
+              nutritionBasis: 'per_portion',
+              referenceQuantity: {
+                value: Number(item.quantity_value),
+                unit: item.quantity_unit,
+              },
+              referenceNutrients: item.nutrientsPayload,
+              source: item.source,
+              nutrientProvenance: item.nutrientProvenance,
+              acknowledgeMissingNutrients: true,
+            },
+            { idempotencyKey: idempotencyKeys[item.localKey] }
+          );
+
+          confirmedIds.push(item.localKey);
+        }
+
+        setNutritionRevision((rev) => rev + 1);
+        await refreshDayData(selectedDate);
+        setScanPreview(null);
+        setScanError(null);
+        setActiveScanMode(null);
+        return { ok: true, confirmedIds };
+      } catch (err) {
+        if (confirmedIds.length > 0) {
+          setNutritionRevision((rev) => rev + 1);
+          refreshDayData(selectedDate).catch(() => {});
+        }
+        const message = err?.message || 'Unable to save meal items to backend.';
+        setSaveError(message);
+        return { ok: false, confirmedIds, error: message };
+      } finally {
+        saveLockRef.current = false;
+        setIsSavingEntry(false);
+      }
     },
-    [appendEntriesForDate, isDuplicateGuardHit, selectedDate]
+    [refreshDayData, selectedDate]
   );
 
   const confirmPackagedEntry = useCallback(
-    ({
-      labelData,
+    async ({
+      scanId,
+      sourceItemId,
+      productName,
+      mealCategory,
       consumedQuantity,
       consumedUnit,
-      calculatedNutrients,
-      mealCategory,
-      mealTime = getCurrentTimeHHMM(),
-      isMockData,
+      nutritionBasis,
+      referenceQuantity,
+      referenceNutrients,
+      servingSize,
+      source,
+      nutrientProvenance,
+      idempotencyKey,
     }) => {
-      if (!labelData || !calculatedNutrients) return false;
+      if (saveLockRef.current) return { ok: false };
 
-      const sig = JSON.stringify({
-        type: 'packaged_scan',
-        selectedDate,
-        mealCategory,
-        name: labelData.product_name,
-        qty: consumedQuantity,
-        unit: consumedUnit,
-      });
-      if (isDuplicateGuardHit(sig)) return false;
+      saveLockRef.current = true;
+      setIsSavingEntry(true);
+      setSaveError(null);
 
-      const newEntry = {
-        entryId: `entry-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        name: labelData.product_name,
-        servingLabel: `${consumedQuantity} ${consumedUnit}`,
-        mealCategory: mealCategory || labelData.suggestedMeal || 'snacks',
-        mealTime: mealTime || getCurrentTimeHHMM(),
-        sourceType: 'packaged_scan',
-        isMockData: Boolean(isMockData),
-        servings: 1,
-        calories: calculatedNutrients.calories,
-        protein_g: calculatedNutrients.protein_g,
-        carbs_g: calculatedNutrients.carbs_g,
-        fats_g: calculatedNutrients.fats_g,
-        fibre_g: calculatedNutrients.fibre_g,
-        sugar_g: calculatedNutrients.sugar_g,
-        sodium_mg: calculatedNutrients.sodium_mg,
-        loggedAt: new Date().toISOString(),
-      };
+      try {
+        await createFoodEntry(
+          {
+            scanId,
+            sourceItemId,
+            foodName: productName,
+            mealCategory: mealCategory || 'snacks',
+            consumptionDate: selectedDate,
+            consumedQuantity,
+            consumedUnit,
+            nutritionBasis,
+            referenceQuantity,
+            referenceNutrients,
+            servingSize,
+            source,
+            nutrientProvenance,
+            acknowledgeMissingNutrients: true,
+          },
+          { idempotencyKey }
+        );
 
-      appendEntriesForDate(selectedDate, [newEntry]);
-      setScanPreview(null);
-      setScanError(null);
-      setActiveScanMode(null);
-      return true;
+        setNutritionRevision((rev) => rev + 1);
+        await refreshDayData(selectedDate);
+        setScanPreview(null);
+        setScanError(null);
+        setActiveScanMode(null);
+        return { ok: true };
+      } catch (err) {
+        const message = err?.message || 'Unable to save packaged food entry.';
+        setSaveError(message);
+        return { ok: false, error: message };
+      } finally {
+        saveLockRef.current = false;
+        setIsSavingEntry(false);
+      }
     },
-    [appendEntriesForDate, isDuplicateGuardHit, selectedDate]
+    [refreshDayData, selectedDate]
   );
 
   const addManualEntry = useCallback(
-    (manualItem) => {
-      if (!manualItem || !manualItem.name) return false;
+    async ({
+      foodName,
+      mealCategory,
+      consumedQuantity,
+      consumedUnit,
+      nutrients,
+      idempotencyKey,
+    }) => {
+      if (saveLockRef.current) return { ok: false };
 
-      const sig = JSON.stringify({
-        type: 'manual',
-        selectedDate,
-        mealCategory: manualItem.mealCategory,
-        name: manualItem.name,
-        calories: manualItem.calories,
-      });
-      if (isDuplicateGuardHit(sig)) return false;
+      saveLockRef.current = true;
+      setIsSavingEntry(true);
+      setSaveError(null);
 
-      const newEntry = {
-        ...manualItem,
-        entryId: `entry-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        sourceType: 'manual',
-        isMockData: false,
-        servings: 1,
-        mealTime: manualItem.mealTime || getCurrentTimeHHMM(),
-        loggedAt: new Date().toISOString(),
-      };
+      try {
+        await createFoodEntry(
+          {
+            scanId: null,
+            sourceItemId: null,
+            foodName,
+            mealCategory: mealCategory || 'lunch',
+            consumptionDate: selectedDate,
+            consumedQuantity,
+            consumedUnit,
+            nutritionBasis: 'per_portion',
+            referenceQuantity: {
+              value: Number(consumedQuantity),
+              unit: consumedUnit,
+            },
+            referenceNutrients: nutrients,
+            source: 'user_entered',
+            acknowledgeMissingNutrients: true,
+          },
+          { idempotencyKey }
+        );
 
-      appendEntriesForDate(selectedDate, [newEntry]);
-      setActiveScanMode(null);
-      return true;
+        setNutritionRevision((rev) => rev + 1);
+        await refreshDayData(selectedDate);
+        setActiveScanMode(null);
+        return { ok: true };
+      } catch (err) {
+        const message = err?.message || 'Unable to save manual food entry.';
+        setSaveError(message);
+        return { ok: false, error: message };
+      } finally {
+        saveLockRef.current = false;
+        setIsSavingEntry(false);
+      }
     },
-    [appendEntriesForDate, isDuplicateGuardHit, selectedDate]
+    [refreshDayData, selectedDate]
   );
 
   const updateEntry = useCallback(
-    (entryId, updatedFields) => {
-      setEntriesByDate((prev) => ({
-        ...prev,
-        [selectedDate]: (prev[selectedDate] || []).map((item) =>
-          item.entryId === entryId
-            ? {
-                ...item,
-                ...updatedFields,
-                updatedAt: new Date().toISOString(),
-              }
-            : item
-        ),
-      }));
+    async (entryId, patchPayload) => {
+      setUpdatingEntryId(entryId);
+      setLogActionError(null);
+
+      try {
+        await updateFoodEntry(entryId, patchPayload);
+        setNutritionRevision((rev) => rev + 1);
+        await refreshDayData(selectedDate);
+        return { ok: true };
+      } catch (err) {
+        const message = err?.message || 'Unable to update food entry.';
+        setLogActionError(message);
+        return { ok: false, error: message };
+      } finally {
+        setUpdatingEntryId(null);
+      }
     },
-    [selectedDate]
+    [refreshDayData, selectedDate]
   );
 
   const removeEntry = useCallback(
-    (entryId) => {
-      setEntriesByDate((prev) => ({
-        ...prev,
-        [selectedDate]: (prev[selectedDate] || []).filter(
-          (item) => item.entryId !== entryId
-        ),
-      }));
+    async (entryId) => {
+      setDeletingEntryId(entryId);
+      setLogActionError(null);
+
+      try {
+        await deleteFoodEntry(entryId);
+        setNutritionRevision((rev) => rev + 1);
+        await refreshDayData(selectedDate);
+        return { ok: true };
+      } catch (err) {
+        const message = err?.message || 'Unable to delete food entry.';
+        setLogActionError(message);
+        return { ok: false, error: message };
+      } finally {
+        setDeletingEntryId(null);
+      }
     },
-    [selectedDate]
+    [refreshDayData, selectedDate]
   );
 
-  const clearLog = useCallback(() => {
-    setEntriesByDate((prev) => ({
-      ...prev,
-      [selectedDate]: [],
-    }));
-  }, [selectedDate]);
+  const clearLog = useCallback(async () => {
+    if (entries.length === 0) return true;
+    setLogActionError(null);
+    setIsLoadingDaily(true);
 
-  const loadSampleMockLog = useCallback(() => {
-    const todayKey = getTodayDateKey();
-    const yesterdayKey = shiftDateKey(todayKey, -1);
-    setEntriesByDate((prev) => ({
-      ...prev,
-      [todayKey]: MOCK_SAMPLE_DAY_LOG.map((item) => ({ ...item })),
-      [yesterdayKey]:
-        prev[yesterdayKey] && prev[yesterdayKey].length > 0
-          ? prev[yesterdayKey]
-          : MOCK_PREVIOUS_DAY_LOG.map((item) => ({ ...item })),
-    }));
-    setSelectedDate(todayKey);
-  }, []);
+    try {
+      for (const entry of entries) {
+        await deleteFoodEntry(entry.entryId);
+      }
+      setNutritionRevision((rev) => rev + 1);
+      await refreshDayData(selectedDate);
+      return true;
+    } catch (err) {
+      setLogActionError(err?.message || 'Unable to clear all entries for this day.');
+      await refreshDayData(selectedDate);
+      return false;
+    } finally {
+      setIsLoadingDaily(false);
+    }
+  }, [entries, refreshDayData, selectedDate]);
+
+  const toggleDayComplete = useCallback(async () => {
+    setIsUpdatingDayComplete(true);
+    setLogActionError(null);
+
+    try {
+      const nextComplete = await updateDayCompletionStatus(
+        selectedDate,
+        !dailySummary.dayComplete
+      );
+      setDailySummary((prev) => ({ ...prev, dayComplete: nextComplete }));
+      setNutritionRevision((rev) => rev + 1);
+      await refreshDayData(selectedDate);
+      return true;
+    } catch (err) {
+      setLogActionError(err?.message || 'Unable to update day completion status.');
+      return false;
+    } finally {
+      setIsUpdatingDayComplete(false);
+    }
+  }, [dailySummary.dayComplete, refreshDayData, selectedDate]);
 
   const value = useMemo(
     () => ({
       selectedDate,
       setSelectedDate,
-      entriesByDate,
       entries,
       entriesByMeal,
+      dailySummary,
       totals,
       macroDistribution,
-      derivedDietTier,
-      hasMockEntries,
+      isLoadingDaily,
+      dailyError,
+      nutritionRevision,
       activeScanMode,
       isScanning,
       scanError,
       scanPreview,
+      isSavingEntry,
+      saveError,
+      updatingEntryId,
+      deletingEntryId,
+      isUpdatingDayComplete,
+      logActionError,
       openScanPanel,
       closeScanPanel,
       clearScanResult,
+      refreshDayData,
       runMealScan,
       runPackagedScan,
       confirmMealItems,
@@ -378,24 +563,32 @@ export function NutritionProvider({ children }) {
       updateEntry,
       removeEntry,
       clearLog,
-      loadSampleMockLog,
+      toggleDayComplete,
     }),
     [
       selectedDate,
-      entriesByDate,
       entries,
       entriesByMeal,
+      dailySummary,
       totals,
       macroDistribution,
-      derivedDietTier,
-      hasMockEntries,
+      isLoadingDaily,
+      dailyError,
+      nutritionRevision,
       activeScanMode,
       isScanning,
       scanError,
       scanPreview,
+      isSavingEntry,
+      saveError,
+      updatingEntryId,
+      deletingEntryId,
+      isUpdatingDayComplete,
+      logActionError,
       openScanPanel,
       closeScanPanel,
       clearScanResult,
+      refreshDayData,
       runMealScan,
       runPackagedScan,
       confirmMealItems,
@@ -404,7 +597,7 @@ export function NutritionProvider({ children }) {
       updateEntry,
       removeEntry,
       clearLog,
-      loadSampleMockLog,
+      toggleDayComplete,
     ]
   );
 

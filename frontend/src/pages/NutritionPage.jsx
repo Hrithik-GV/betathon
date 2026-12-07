@@ -1,4 +1,15 @@
-import { Barcode, Camera, ChevronLeft, ChevronRight, Plus, Trash2 } from 'lucide-react';
+import {
+  AlertCircle,
+  Barcode,
+  Camera,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Trash2,
+} from 'lucide-react';
 import { useState } from 'react';
 import { FoodLogSection } from '../components/nutrition/FoodLogSection';
 import { NutritionScanPanel } from '../components/nutrition/NutritionScanPanel';
@@ -12,15 +23,22 @@ export function NutritionPage() {
     setSelectedDate,
     entries,
     entriesByMeal,
+    dailySummary,
     totals,
     macroDistribution,
-    hasMockEntries,
+    isLoadingDaily,
+    dailyError,
+    updatingEntryId,
+    deletingEntryId,
+    isUpdatingDayComplete,
+    logActionError,
     activeScanMode,
     openScanPanel,
+    refreshDayData,
     updateEntry,
     removeEntry,
     clearLog,
-    loadSampleMockLog,
+    toggleDayComplete,
   } = useNutrition();
 
   const [confirmClear, setConfirmClear] = useState(false);
@@ -82,7 +100,7 @@ export function NutritionPage() {
         </div>
       </div>
 
-      {/* Date Navigation & Log Controls */}
+      {/* Date Navigation & Session Controls */}
       <div className="flex flex-wrap items-center justify-between gap-3 border border-[#202420]/15 bg-[#E7E5DF]/45 px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]">
@@ -140,88 +158,124 @@ export function NutritionPage() {
               Today
             </button>
           )}
+          {isLoadingDaily && (
+            <span className="inline-flex items-center gap-1 text-[11px] text-[#595E59]">
+              <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+              <span>Syncing…</span>
+            </span>
+          )}
         </div>
 
-        <div className="flex items-center gap-2">
-          {entries.length === 0 ? (
-            <button
-              type="button"
-              onClick={loadSampleMockLog}
-              className="border border-[#202420]/20 bg-[#F5F3ED] px-3 py-1.5 text-[11px] font-medium text-[#595E59] transition-colors hover:border-[#202420] hover:text-[#202420]"
-            >
-              Load Mock Sample
-            </button>
-          ) : confirmClear ? (
-            <div className="inline-flex items-center gap-1.5 text-[11px]">
-              <span className="text-[#B84F38]">Clear {selectedDate} log?</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={isUpdatingDayComplete || isLoadingDaily || Boolean(dailyError)}
+            onClick={toggleDayComplete}
+            className={`inline-flex items-center gap-1.5 border px-3 py-1.5 text-[11px] font-medium transition-colors disabled:opacity-40 ${
+              dailySummary.dayComplete
+                ? 'border-[#48634D] bg-[#48634D] text-[#F5F3ED]'
+                : 'border-[#202420]/20 bg-[#F5F3ED] text-[#202420] hover:border-[#202420] hover:bg-[#E7E5DF]'
+            }`}
+          >
+            {isUpdatingDayComplete ? (
+              <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+            ) : (
+              <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+            )}
+            <span>
+              {dailySummary.dayComplete ? 'Day Marked Complete' : 'Mark Day Complete'}
+            </span>
+          </button>
+
+          {entries.length > 0 &&
+            (confirmClear ? (
+              <div className="inline-flex items-center gap-1.5 text-[11px]">
+                <span className="text-[#B84F38]">Clear {selectedDate} log?</span>
+                <button
+                  type="button"
+                  disabled={isLoadingDaily}
+                  onClick={async () => {
+                    await clearLog();
+                    setConfirmClear(false);
+                  }}
+                  className="border border-[#B84F38] bg-[#B84F38] px-2.5 py-1 font-semibold text-[#F5F3ED]"
+                >
+                  Confirm Clear
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear(false)}
+                  className="border border-[#202420]/20 bg-[#F5F3ED] px-2.5 py-1 text-[#202420]"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
               <button
                 type="button"
-                onClick={() => {
-                  clearLog();
-                  setConfirmClear(false);
-                }}
-                className="border border-[#B84F38] bg-[#B84F38] px-2.5 py-1 font-semibold text-[#F5F3ED]"
+                disabled={isLoadingDaily}
+                onClick={() => setConfirmClear(true)}
+                className="inline-flex items-center gap-1.5 border border-[#202420]/20 bg-[#F5F3ED] px-3 py-1.5 text-[11px] font-medium text-[#595E59] transition-colors hover:border-[#B84F38] hover:text-[#B84F38] disabled:opacity-40"
               >
-                Confirm Clear
+                <Trash2 className="h-3 w-3" aria-hidden="true" />
+                <span>Clear Day</span>
               </button>
-              <button
-                type="button"
-                onClick={() => setConfirmClear(false)}
-                className="border border-[#202420]/20 bg-[#F5F3ED] px-2.5 py-1 text-[#202420]"
-              >
-                Cancel
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setConfirmClear(true)}
-              className="inline-flex items-center gap-1.5 border border-[#202420]/20 bg-[#F5F3ED] px-3 py-1.5 text-[11px] font-medium text-[#595E59] transition-colors hover:border-[#B84F38] hover:text-[#B84F38]"
-            >
-              <Trash2 className="h-3 w-3" aria-hidden="true" />
-              <span>Clear Day</span>
-            </button>
-          )}
+            ))}
         </div>
       </div>
 
-      {/* Explicit Empty / Mock Development State Notice */}
-      {(entries.length === 0 || hasMockEntries) && (
-        <div className="border border-[#202420]/12 bg-[#E7E5DF]/45 px-4 py-2 text-[11px] text-[#595E59]">
-          {entries.length === 0 ? (
-            <span>
-              <strong className="font-semibold text-[#202420]">
-                No nutrition records logged for {selectedDate}.
-              </strong>{' '}
-              Use <strong className="font-medium text-[#202420]">Scan Meal</strong>,{' '}
-              <strong className="font-medium text-[#202420]">Scan Packaged Food</strong>, or{' '}
-              <strong className="font-medium text-[#202420]">Manual Entry</strong> to record intake.
-            </span>
-          ) : (
-            <span>
-              <strong className="font-mono text-[10px] uppercase tracking-wider text-[#9A6E1F]">
-                Mock Development Data Present:
-              </strong>{' '}
-              Entries tagged as Mock Sample are illustrative development records rather than real user measurements.
-            </span>
+      {/* Backend Error / Action Error Banner (never hides failure with fake data) */}
+      {(dailyError || logActionError) && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 border border-[#B84F38]/50 bg-[#B84F38]/8 px-4 py-3 text-xs text-[#B84F38]"
+        >
+          <div className="flex items-start gap-2">
+            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{dailyError?.message || logActionError}</span>
+          </div>
+          {dailyError && (
+            <button
+              type="button"
+              onClick={() => refreshDayData(selectedDate)}
+              className="inline-flex items-center gap-1 border border-[#B84F38] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#B84F38] hover:bg-[#B84F38] hover:text-[#F5F3ED]"
+            >
+              <RefreshCw className="h-3 w-3" aria-hidden="true" />
+              <span>Retry</span>
+            </button>
           )}
+        </div>
+      )}
+
+      {/* Honest Empty State Notice */}
+      {!dailyError && !isLoadingDaily && entries.length === 0 && (
+        <div className="border border-[#202420]/12 bg-[#E7E5DF]/45 px-4 py-2 text-[11px] text-[#595E59]">
+          <strong className="font-semibold text-[#202420]">
+            No nutrition records logged for {selectedDate}.
+          </strong>{' '}
+          Use <strong className="font-medium text-[#202420]">Scan Meal</strong>,{' '}
+          <strong className="font-medium text-[#202420]">Scan Packaged Food</strong>, or{' '}
+          <strong className="font-medium text-[#202420]">Manual Entry</strong> to record confirmed intake.
         </div>
       )}
 
       {/* Inline Scanner / Manual Entry Drawer */}
       <NutritionScanPanel />
 
-      {/* Daily Nutrition Summary (Calories, Protein, Carbs, Fats + Fibre, Sugar, Sodium) */}
+      {/* Daily Nutrition Summary */}
       <NutritionSummaryGrid
         totals={totals}
         macroDistribution={macroDistribution}
+        dailySummary={dailySummary}
         entryCount={entries.length}
         selectedDate={selectedDate}
       />
 
-      {/* Categorized Daily Food Log (Breakfast, Lunch, Dinner, Snacks) */}
+      {/* Categorized Daily Food Log */}
       <FoodLogSection
         entriesByMeal={entriesByMeal}
+        updatingEntryId={updatingEntryId}
+        deletingEntryId={deletingEntryId}
         onUpdateEntry={updateEntry}
         onRemoveEntry={removeEntry}
       />

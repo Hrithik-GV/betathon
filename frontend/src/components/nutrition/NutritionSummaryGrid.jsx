@@ -1,4 +1,7 @@
-function formatTotalMetric(value, decimals, unit) {
+function formatTotalMetric(value, decimals, unit, entryCount) {
+  if (entryCount === 0) {
+    return { display: '0', unit, isUnavailable: false };
+  }
   if (value === null || value === undefined) {
     return { display: 'Not Available', isUnavailable: true };
   }
@@ -9,6 +12,7 @@ function formatTotalMetric(value, decimals, unit) {
 export function NutritionSummaryGrid({
   totals,
   macroDistribution,
+  dailySummary,
   entryCount,
   selectedDate,
 }) {
@@ -37,29 +41,39 @@ export function NutritionSummaryGrid({
         <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#595E59]">
           Daily Intake Summary · {selectedDate}
         </span>
-        <span className="font-mono text-[10px] uppercase tracking-wider text-[#7E827D]">
-          {entryCount === 0
-            ? 'Empty State · 0 Entries Logged'
-            : `${entryCount} ${entryCount === 1 ? 'Entry' : 'Entries'} Logged`}
-        </span>
+        <div className="flex flex-wrap items-center gap-3 font-mono text-[10px] uppercase tracking-wider text-[#7E827D]">
+          {dailySummary?.containsEstimates && (
+            <span className="text-[#9A6E1F]">Contains AI Estimates</span>
+          )}
+          <span>
+            {entryCount === 0
+              ? 'Empty State · 0 Entries Logged'
+              : `${entryCount} ${entryCount === 1 ? 'Entry' : 'Entries'} Logged`}
+          </span>
+        </div>
       </div>
 
       {/* Incomplete Totals Banner (never counts missing values as zero) */}
-      {totals.hasIncompleteTotals && (
+      {totals.hasIncompleteTotals && entryCount > 0 && (
         <div
           role="status"
           className="border-b border-[#202420]/12 bg-[#B3832D]/12 px-5 py-2 text-[11px] text-[#202420]"
         >
           <strong className="font-semibold text-[#9A6E1F]">Incomplete Daily Totals:</strong>{' '}
           Some logged entries contain <span className="font-medium">Not Available</span> nutrient
-          values. Missing fields are excluded from sums rather than counted as zero.
+          values. Missing fields are excluded from backend sums rather than counted as zero.
         </div>
       )}
 
       {/* Primary Macros: 4-Column Hairline Grid */}
       <div className="grid grid-cols-2 border-b border-[#202420]/15 sm:grid-cols-4">
         {primaryMetrics.map((metric, idx) => {
-          const formatted = formatTotalMetric(totals[metric.key], metric.decimals, metric.unit);
+          const formatted = formatTotalMetric(
+            totals[metric.key],
+            metric.decimals,
+            metric.unit,
+            entryCount
+          );
           const missingCount = incomplete[metric.key] || 0;
 
           return (
@@ -133,15 +147,24 @@ export function NutritionSummaryGrid({
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[#595E59]">
             <span className="inline-flex items-center gap-1.5">
               <span className="inline-block h-2 w-2 bg-[#48634D]" aria-hidden="true" />
-              Protein <strong className="tabular-nums text-[#202420]">{macroDistribution.proteinPct}%</strong>
+              Protein{' '}
+              <strong className="tabular-nums text-[#202420]">
+                {macroDistribution.proteinPct}%
+              </strong>
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="inline-block h-2 w-2 bg-[#B3832D]" aria-hidden="true" />
-              Carbs <strong className="tabular-nums text-[#202420]">{macroDistribution.carbsPct}%</strong>
+              Carbs{' '}
+              <strong className="tabular-nums text-[#202420]">
+                {macroDistribution.carbsPct}%
+              </strong>
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="inline-block h-2 w-2 bg-[#202420]/75" aria-hidden="true" />
-              Fat <strong className="tabular-nums text-[#202420]">{macroDistribution.fatsPct}%</strong>
+              Fat{' '}
+              <strong className="tabular-nums text-[#202420]">
+                {macroDistribution.fatsPct}%
+              </strong>
             </span>
           </div>
         </div>
@@ -149,7 +172,12 @@ export function NutritionSummaryGrid({
         {/* Secondary Nutrients: Fibre, Sugar, Sodium */}
         <div className="grid grid-cols-3 lg:col-span-7">
           {secondaryMetrics.map((metric, idx) => {
-            const formatted = formatTotalMetric(totals[metric.key], metric.decimals, metric.unit);
+            const formatted = formatTotalMetric(
+              totals[metric.key],
+              metric.decimals,
+              metric.unit,
+              entryCount
+            );
             const missingCount = incomplete[metric.key] || 0;
 
             return (

@@ -1,10 +1,10 @@
-import { AlertCircle, Loader2, RefreshCw, X } from 'lucide-react';
+import { AlertCircle, Loader2, PenSquare, RefreshCw, X } from 'lucide-react';
 import { useState } from 'react';
 import { useNutrition } from '../../hooks/useNutrition';
 import {
-  MOCK_MEAL_SCAN_PRESETS,
-  MOCK_PACKAGED_LABEL_PRESETS,
-} from '../../services/mockNutritionService';
+  SCAN_MEAL_ENDPOINT,
+  SCAN_PACKAGE_ENDPOINT,
+} from '../../services/nutritionService';
 import { ImageUploader } from '../common/ImageUploader';
 import { ManualEntryPanel } from './ManualEntryPanel';
 import { MealAnalysisReview } from './MealAnalysisReview';
@@ -15,6 +15,9 @@ function NutritionScanPanelInner({ mode }) {
     isScanning,
     scanError,
     scanPreview,
+    isSavingEntry,
+    saveError,
+    openScanPanel,
     closeScanPanel,
     clearScanResult,
     runMealScan,
@@ -24,9 +27,6 @@ function NutritionScanPanelInner({ mode }) {
   } = useNutrition();
 
   const isMeal = mode === 'meal';
-  const presets = isMeal ? MOCK_MEAL_SCAN_PRESETS : MOCK_PACKAGED_LABEL_PRESETS;
-
-  const [selectedPresetId, setSelectedPresetId] = useState(presets[0].id);
   const [selectedFile, setSelectedFile] = useState(null);
   const [uploadError, setUploadError] = useState(null);
 
@@ -35,35 +35,18 @@ function NutritionScanPanelInner({ mode }) {
     clearScanResult();
   };
 
-  const handleAnalyzeSubmit = (e) => {
-    e.preventDefault();
-    if (!selectedFile || uploadError || isScanning) return;
+  const triggerScan = () => {
+    if (!selectedFile || uploadError || isScanning || isSavingEntry) return;
     if (isMeal) {
-      runMealScan({
-        imageFile: selectedFile,
-        mockPresetId: selectedPresetId,
-      });
+      runMealScan({ imageFile: selectedFile });
     } else {
-      runPackagedScan({
-        imageFile: selectedFile,
-        mockPresetId: selectedPresetId,
-      });
+      runPackagedScan({ imageFile: selectedFile });
     }
   };
 
-  const handleRetry = () => {
-    if (!selectedFile || uploadError || isScanning) return;
-    if (isMeal) {
-      runMealScan({
-        imageFile: selectedFile,
-        mockPresetId: selectedPresetId,
-      });
-    } else {
-      runPackagedScan({
-        imageFile: selectedFile,
-        mockPresetId: selectedPresetId,
-      });
-    }
+  const handleAnalyzeSubmit = (e) => {
+    e.preventDefault();
+    triggerScan();
   };
 
   return (
@@ -76,8 +59,8 @@ function NutritionScanPanelInner({ mode }) {
         <div>
           <div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#595E59]">
             {isMeal
-              ? 'AI Food Scanner · Backend Endpoint (/api/nutrition/analyze-meal)'
-              : 'Packaged Food Scanner · Backside Label OCR (/api/nutrition/analyze-packaged-label)'}
+              ? `AI Food Scanner · POST ${SCAN_MEAL_ENDPOINT}`
+              : `Packaged Food Scanner · POST ${SCAN_PACKAGE_ENDPOINT}`}
           </div>
           <h2 className="mt-0.5 font-serif text-xl font-normal text-[#202420]">
             {isMeal ? 'Analyze Meal Photograph' : 'Scan Packaged Food Nutrition Label'}
@@ -87,7 +70,8 @@ function NutritionScanPanelInner({ mode }) {
         <button
           type="button"
           onClick={closeScanPanel}
-          className="border border-[#202420]/20 bg-[#F5F3ED] p-1.5 text-[#595E59] hover:border-[#202420] hover:text-[#202420]"
+          disabled={isSavingEntry}
+          className="border border-[#202420]/20 bg-[#F5F3ED] p-1.5 text-[#595E59] hover:border-[#202420] hover:text-[#202420] disabled:opacity-40"
           aria-label="Close scanner"
         >
           <X className="h-4 w-4" />
@@ -104,43 +88,19 @@ function NutritionScanPanelInner({ mode }) {
             label={isMeal ? 'Meal Photograph' : 'Printed Nutrition Label Photograph'}
             helperText={
               isMeal
-                ? 'Capture or upload a clear, well-lit photo of your meal (JPEG, PNG, WebP up to 8 MB).'
+                ? 'Capture or upload a clear, well-lit photo of your meal (JPEG, PNG, WebP up to 10 MB).'
                 : 'Capture or upload a sharp, glare-free photograph of the printed nutrition facts table on the back of the package.'
             }
             file={selectedFile}
-            disabled={isScanning}
+            disabled={isScanning || isSavingEntry}
             onFileChange={handleFileChange}
             onValidationError={setUploadError}
           />
 
-          <div>
-            <label
-              htmlFor="scan-mock-preset"
-              className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]"
-            >
-              Mock Fallback Sample (If Backend Unavailable)
-            </label>
-            <select
-              id="scan-mock-preset"
-              value={selectedPresetId}
-              disabled={isScanning}
-              onChange={(e) => setSelectedPresetId(e.target.value)}
-              className="mt-1.5 w-full border border-[#202420]/20 bg-[#F5F3ED] px-3 py-2 text-xs font-medium text-[#202420] focus:border-[#202420] focus:outline-none"
-            >
-              {presets.map((preset) => (
-                <option key={preset.id} value={preset.id}>
-                  {isMeal
-                    ? preset.label
-                    : `${preset.product_name} (${preset.reference_basis.replace('_', ' ')})`}
-                </option>
-              ))}
-            </select>
-          </div>
-
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <button
               type="submit"
-              disabled={isScanning || !selectedFile || Boolean(uploadError)}
+              disabled={isScanning || isSavingEntry || !selectedFile || Boolean(uploadError)}
               className="inline-flex items-center gap-2 border border-[#202420] bg-[#202420] px-4 py-2 text-xs font-medium text-[#F5F3ED] transition-colors hover:border-[#48634D] hover:bg-[#48634D] disabled:cursor-not-allowed disabled:border-[#202420]/25 disabled:bg-[#202420]/30"
             >
               {isScanning && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
@@ -157,7 +117,7 @@ function NutritionScanPanelInner({ mode }) {
 
             <button
               type="button"
-              disabled={isScanning}
+              disabled={isScanning || isSavingEntry}
               onClick={closeScanPanel}
               className="border border-[#202420]/20 px-3.5 py-2 text-xs font-medium text-[#202420] hover:bg-[#E7E5DF] disabled:opacity-50"
             >
@@ -165,7 +125,7 @@ function NutritionScanPanelInner({ mode }) {
             </button>
           </div>
 
-          {/* Clear Error Message & Retry */}
+          {/* Clear Backend Error Message, Retry & Manual Entry Fallback */}
           {scanError && (
             <div
               role="alert"
@@ -173,19 +133,32 @@ function NutritionScanPanelInner({ mode }) {
             >
               <div className="flex items-start gap-2">
                 <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <div className="flex-1">
+                <div className="flex-1 space-y-2">
                   <p>{scanError.message}</p>
-                  {selectedFile && !uploadError && (
-                    <button
-                      type="button"
-                      disabled={isScanning}
-                      onClick={handleRetry}
-                      className="mt-2 inline-flex items-center gap-1 border border-[#B84F38] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#B84F38] hover:bg-[#B84F38] hover:text-[#F5F3ED]"
-                    >
-                      <RefreshCw className="h-3 w-3" aria-hidden="true" />
-                      <span>Retry Analysis</span>
-                    </button>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {selectedFile && !uploadError && scanError.retryable !== false && (
+                      <button
+                        type="button"
+                        disabled={isScanning}
+                        onClick={triggerScan}
+                        className="inline-flex items-center gap-1 border border-[#B84F38] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#B84F38] hover:bg-[#B84F38] hover:text-[#F5F3ED]"
+                      >
+                        <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                        <span>Retry Analysis</span>
+                      </button>
+                    )}
+                    {scanError.manualEntryAvailable !== false && (
+                      <button
+                        type="button"
+                        disabled={isScanning}
+                        onClick={() => openScanPanel('manual')}
+                        className="inline-flex items-center gap-1 border border-[#202420]/30 bg-[#F5F3ED] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#202420] hover:border-[#202420] hover:bg-[#E7E5DF]"
+                      >
+                        <PenSquare className="h-3 w-3" aria-hidden="true" />
+                        <span>Enter Manually</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
@@ -204,14 +177,14 @@ function NutritionScanPanelInner({ mode }) {
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                 <span>
                   {isMeal
-                    ? 'Processing meal photograph via FastAPI…'
-                    : 'Extracting printed nutritional label values via FastAPI…'}
+                    ? 'Processing meal photograph via FastAPI & Gemini Vision…'
+                    : 'Extracting printed nutritional label via FastAPI…'}
                 </span>
               </div>
               <p className="mt-1.5 text-xs text-[#595E59]">
                 {isMeal
-                  ? 'Identifying food items, estimating portion sizes, and calculating nutritional values.'
-                  : 'Reading printed energy, macronutrients, fibre, sugar, sodium, serving size, and reference basis.'}
+                  ? 'Identifying food items, estimating portion quantities, and preserving unknown nutrients as Not Available.'
+                  : 'Reading printed energy, macronutrients, fibre, sugars, sodium, serving size, and reference basis.'}
               </p>
             </div>
           ) : !scanPreview ? (
@@ -221,21 +194,25 @@ function NutritionScanPanelInner({ mode }) {
               </div>
               <p className="mt-1.5 max-w-lg leading-relaxed">
                 {isMeal
-                  ? 'Upload, drag-and-drop, or capture a meal photograph on the left, then click Analyze Meal. You will be able to review and edit every detected food item, portion size, and nutrient estimate before logging.'
-                  : 'Upload, drag-and-drop, or capture the printed nutrition facts table on the back of packaged food. Once extracted, verify any missing ("Not Available") values and select your consumed quantity.'}
+                  ? 'Upload, drag-and-drop, or capture a meal photograph on the left, then click Analyze Meal. You will review and edit every detected item, quantity, and nutrient estimate before saving to the food log.'
+                  : 'Upload, drag-and-drop, or capture the printed nutrition facts table on the back of packaged food. Review extracted columns, adjust consumed quantity via backend calculations, and confirm before saving.'}
               </p>
             </div>
           ) : isMeal ? (
             <MealAnalysisReview
-              key={scanPreview.scanLabel + (scanPreview.detected_items?.[0]?.id || '')}
+              key={scanPreview.scanId}
               analysisResult={scanPreview}
+              isSaving={isSavingEntry}
+              backendSaveError={saveError}
               onConfirmItems={confirmMealItems}
               onCancel={closeScanPanel}
             />
           ) : (
             <PackagedLabelReview
-              key={scanPreview.scanLabel + (scanPreview.labelData?.product_name || '')}
+              key={scanPreview.scanId}
               scanResult={scanPreview}
+              isSaving={isSavingEntry}
+              backendSaveError={saveError}
               onConfirmPackagedEntry={confirmPackagedEntry}
               onCancel={closeScanPanel}
             />

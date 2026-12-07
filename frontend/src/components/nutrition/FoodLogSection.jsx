@@ -1,19 +1,12 @@
-import { Check, Pencil, Trash2, X } from 'lucide-react';
+import { Check, Loader2, Pencil, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import {
+  CONSUMED_UNIT_OPTIONS,
   getEntrySourceMeta,
   MEAL_CATEGORIES,
+  PACKAGED_NUTRIENT_FIELDS,
+  toBackendNutrientValues,
 } from '../../utilities/nutritionModel';
-
-const EDIT_NUTRIENT_FIELDS = [
-  { key: 'calories', label: 'Calories', unit: 'kcal', step: 1 },
-  { key: 'protein_g', label: 'Protein', unit: 'g', step: 0.1 },
-  { key: 'carbs_g', label: 'Carbs', unit: 'g', step: 0.1 },
-  { key: 'fats_g', label: 'Fat', unit: 'g', step: 0.1 },
-  { key: 'fibre_g', label: 'Fibre', unit: 'g', step: 0.1 },
-  { key: 'sugar_g', label: 'Sugar', unit: 'g', step: 0.1 },
-  { key: 'sodium_mg', label: 'Sodium', unit: 'mg', step: 1 },
-];
 
 function formatCellValue(value, decimals, suffix = '') {
   if (value === null || value === undefined) return 'Not Available';
@@ -21,43 +14,46 @@ function formatCellValue(value, decimals, suffix = '') {
   return `${num}${suffix}`;
 }
 
-function EditEntryRow({ item, onSave, onCancel }) {
+function EditEntryRow({ item, isSaving, onSave, onCancel }) {
   const [draft, setDraft] = useState({
     name: item.name || '',
-    servingLabel: item.servingLabel || '',
+    consumedQuantity: String(item.consumedQuantity ?? 1),
+    consumedUnit: item.consumedUnit || 'serving',
     mealCategory: item.mealCategory || 'snacks',
-    mealTime: item.mealTime || '',
     calories: item.calories ?? '',
     protein_g: item.protein_g ?? '',
     carbs_g: item.carbs_g ?? '',
     fats_g: item.fats_g ?? '',
-    fibre_g: item.fibre_g ?? '',
+    saturated_fat_g: item.saturated_fat_g ?? '',
+    trans_fat_g: item.trans_fat_g ?? '',
     sugar_g: item.sugar_g ?? '',
+    added_sugar_g: item.added_sugar_g ?? '',
+    fibre_g: item.fibre_g ?? '',
     sodium_mg: item.sodium_mg ?? '',
   });
+  const [nutrientsEdited, setNutrientsEdited] = useState(false);
   const [error, setError] = useState(null);
 
-  const handleSave = () => {
-    if (!draft.name.trim()) {
+  const handleSave = async () => {
+    if (isSaving) return;
+
+    const cleanName = draft.name.trim();
+    if (!cleanName) {
       setError('Food name cannot be empty.');
       return;
     }
-    if (!draft.servingLabel.trim()) {
-      setError('Consumed quantity cannot be empty.');
+
+    const qtyNum = Number(draft.consumedQuantity);
+    if (!Number.isFinite(qtyNum) || qtyNum <= 0) {
+      setError('Consumed quantity must be greater than 0.');
       return;
     }
 
-    const parsed = {
-      name: draft.name.trim(),
-      servingLabel: draft.servingLabel.trim(),
-      mealCategory: draft.mealCategory,
-      mealTime: draft.mealTime,
-    };
-
-    for (const field of EDIT_NUTRIENT_FIELDS) {
+    const parsedUi = {};
+    for (const field of PACKAGED_NUTRIENT_FIELDS) {
       const raw = draft[field.key];
       if (raw === '' || raw === null || raw === undefined) {
-        parsed[field.key] = null;
+        parsedUi[field.key] = null;
         continue;
       }
       const num = Number(raw);
@@ -65,11 +61,32 @@ function EditEntryRow({ item, onSave, onCancel }) {
         setError(`${field.label} must be 0 or greater.`);
         return;
       }
-      parsed[field.key] =
-        field.step === 1 ? Math.round(num) : Number(num.toFixed(1));
+      parsedUi[field.key] = num;
     }
 
-    onSave(item.entryId, parsed);
+    setError(null);
+
+    const newConsumedQty = { value: qtyNum, unit: draft.consumedUnit };
+    const patchPayload = {
+      food_name: cleanName,
+      meal_category: draft.mealCategory,
+      consumed_quantity: newConsumedQty,
+      expected_revision: item.revision,
+    };
+
+    if (nutrientsEdited) {
+      // User explicitly edited calculated nutrient values: switch basis to per_portion
+      // so the backend stores these exact reviewed numbers.
+      patchPayload.nutrition_basis = 'per_portion';
+      patchPayload.reference_quantity = newConsumedQty;
+      patchPayload.reference_nutrients = toBackendNutrientValues(parsedUi);
+      patchPayload.source = 'user_corrected';
+    }
+
+    const result = await onSave(item.entryId, patchPayload);
+    if (!result?.ok) {
+      setError(result?.error || 'Unable to save entry changes.');
+    }
   };
 
   return (
@@ -87,6 +104,7 @@ function EditEntryRow({ item, onSave, onCancel }) {
               <input
                 id={`edit-name-${item.entryId}`}
                 type="text"
+                disabled={isSaving}
                 value={draft.name}
                 onChange={(e) => {
                   setError(null);
@@ -96,70 +114,81 @@ function EditEntryRow({ item, onSave, onCancel }) {
               />
             </div>
 
-            <div>
-              <label
-                htmlFor={`edit-qty-${item.entryId}`}
-                className="block text-[10px] font-semibold uppercase tracking-wider text-[#595E59]"
-              >
-                Consumed Quantity
-              </label>
-              <input
-                id={`edit-qty-${item.entryId}`}
-                type="text"
-                value={draft.servingLabel}
-                onChange={(e) => {
-                  setError(null);
-                  setDraft((prev) => ({ ...prev, servingLabel: e.target.value }));
-                }}
-                className="mt-1 w-full border border-[#202420]/25 bg-[#F5F3ED] px-2.5 py-1.5 text-xs text-[#202420]"
-              />
-            </div>
-
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label
-                  htmlFor={`edit-cat-${item.entryId}`}
+                  htmlFor={`edit-qty-${item.entryId}`}
                   className="block text-[10px] font-semibold uppercase tracking-wider text-[#595E59]"
                 >
-                  Meal
+                  Quantity
+                </label>
+                <input
+                  id={`edit-qty-${item.entryId}`}
+                  type="number"
+                  min={0}
+                  step="any"
+                  disabled={isSaving}
+                  value={draft.consumedQuantity}
+                  onChange={(e) => {
+                    setError(null);
+                    setDraft((prev) => ({ ...prev, consumedQuantity: e.target.value }));
+                  }}
+                  className="bv-number-input mt-1 w-full border border-[#202420]/25 bg-[#F5F3ED] px-2 py-1.5 text-xs tabular-nums text-[#202420]"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor={`edit-unit-${item.entryId}`}
+                  className="block text-[10px] font-semibold uppercase tracking-wider text-[#595E59]"
+                >
+                  Unit
                 </label>
                 <select
-                  id={`edit-cat-${item.entryId}`}
-                  value={draft.mealCategory}
-                  onChange={(e) =>
-                    setDraft((prev) => ({ ...prev, mealCategory: e.target.value }))
-                  }
+                  id={`edit-unit-${item.entryId}`}
+                  disabled={isSaving}
+                  value={draft.consumedUnit}
+                  onChange={(e) => {
+                    setError(null);
+                    setDraft((prev) => ({ ...prev, consumedUnit: e.target.value }));
+                  }}
                   className="mt-1 w-full border border-[#202420]/25 bg-[#F5F3ED] px-2 py-1.5 text-xs text-[#202420]"
                 >
-                  {MEAL_CATEGORIES.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.label}
+                  {CONSUMED_UNIT_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
                     </option>
                   ))}
                 </select>
               </div>
-              <div>
-                <label
-                  htmlFor={`edit-time-${item.entryId}`}
-                  className="block text-[10px] font-semibold uppercase tracking-wider text-[#595E59]"
-                >
-                  Time
-                </label>
-                <input
-                  id={`edit-time-${item.entryId}`}
-                  type="time"
-                  value={draft.mealTime}
-                  onChange={(e) =>
-                    setDraft((prev) => ({ ...prev, mealTime: e.target.value }))
-                  }
-                  className="mt-1 w-full border border-[#202420]/25 bg-[#F5F3ED] px-2 py-1 text-xs tabular-nums text-[#202420]"
-                />
-              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor={`edit-cat-${item.entryId}`}
+                className="block text-[10px] font-semibold uppercase tracking-wider text-[#595E59]"
+              >
+                Meal Category
+              </label>
+              <select
+                id={`edit-cat-${item.entryId}`}
+                disabled={isSaving}
+                value={draft.mealCategory}
+                onChange={(e) =>
+                  setDraft((prev) => ({ ...prev, mealCategory: e.target.value }))
+                }
+                className="mt-1 w-full border border-[#202420]/25 bg-[#F5F3ED] px-2 py-1.5 text-xs text-[#202420]"
+              >
+                {MEAL_CATEGORIES.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.label}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-7">
-            {EDIT_NUTRIENT_FIELDS.map((field) => (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+            {PACKAGED_NUTRIENT_FIELDS.map((field) => (
               <div key={field.key}>
                 <label
                   htmlFor={`edit-${field.key}-${item.entryId}`}
@@ -172,10 +201,12 @@ function EditEntryRow({ item, onSave, onCancel }) {
                   type="number"
                   min={0}
                   step={field.step}
+                  disabled={isSaving}
                   value={draft[field.key]}
                   placeholder="Not Available"
                   onChange={(e) => {
                     setError(null);
+                    setNutrientsEdited(true);
                     setDraft((prev) => ({ ...prev, [field.key]: e.target.value }));
                   }}
                   className="bv-number-input mt-0.5 w-full border border-[#202420]/25 bg-[#F5F3ED] px-2 py-1 tabular-nums text-xs text-[#202420] placeholder:text-[9px] placeholder:text-[#7E827D]"
@@ -183,6 +214,14 @@ function EditEntryRow({ item, onSave, onCancel }) {
               </div>
             ))}
           </div>
+
+          {!nutrientsEdited &&
+            item.nutritionBasis &&
+            ['per_100g', 'per_100ml', 'per_serving'].includes(item.nutritionBasis) && (
+              <p className="text-[10px] text-[#595E59]">
+                Changing quantity alone will automatically recalculate consumed nutrients on the backend from the original {item.nutritionBasis.replace('_', ' ')} reference values.
+              </p>
+            )}
 
           {error && (
             <p role="alert" className="text-xs font-medium text-[#B84F38]">
@@ -193,19 +232,25 @@ function EditEntryRow({ item, onSave, onCancel }) {
           <div className="flex items-center justify-end gap-2">
             <button
               type="button"
+              disabled={isSaving}
               onClick={onCancel}
-              className="inline-flex items-center gap-1 border border-[#202420]/25 bg-[#F5F3ED] px-3 py-1 text-[11px] font-medium text-[#202420] hover:bg-[#E7E5DF]"
+              className="inline-flex items-center gap-1 border border-[#202420]/25 bg-[#F5F3ED] px-3 py-1 text-[11px] font-medium text-[#202420] hover:bg-[#E7E5DF] disabled:opacity-40"
             >
               <X className="h-3 w-3" aria-hidden="true" />
               <span>Cancel</span>
             </button>
             <button
               type="button"
+              disabled={isSaving}
               onClick={handleSave}
-              className="inline-flex items-center gap-1 border border-[#48634D] bg-[#48634D] px-3 py-1 text-[11px] font-medium text-[#F5F3ED] hover:border-[#202420] hover:bg-[#202420]"
+              className="inline-flex items-center gap-1 border border-[#48634D] bg-[#48634D] px-3 py-1 text-[11px] font-medium text-[#F5F3ED] hover:border-[#202420] hover:bg-[#202420] disabled:opacity-50"
             >
-              <Check className="h-3 w-3" aria-hidden="true" />
-              <span>Save Changes</span>
+              {isSaving ? (
+                <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+              ) : (
+                <Check className="h-3 w-3" aria-hidden="true" />
+              )}
+              <span>{isSaving ? 'Saving…' : 'Save Changes'}</span>
             </button>
           </div>
         </div>
@@ -214,7 +259,13 @@ function EditEntryRow({ item, onSave, onCancel }) {
   );
 }
 
-export function FoodLogSection({ entriesByMeal, onUpdateEntry, onRemoveEntry }) {
+export function FoodLogSection({
+  entriesByMeal,
+  updatingEntryId,
+  deletingEntryId,
+  onUpdateEntry,
+  onRemoveEntry,
+}) {
   const [editingEntryId, setEditingEntryId] = useState(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
 
@@ -245,7 +296,7 @@ export function FoodLogSection({ entriesByMeal, onUpdateEntry, onRemoveEntry }) 
           );
           const categoryCalories = items.reduce((sum, item) => {
             if (item.calories === null || item.calories === undefined) return sum;
-            return sum + Math.round(Number(item.calories) * (item.servings || 1));
+            return sum + Math.round(Number(item.calories));
           }, 0);
 
           return (
@@ -280,7 +331,7 @@ export function FoodLogSection({ entriesByMeal, onUpdateEntry, onRemoveEntry }) 
                     <thead>
                       <tr className="border-b border-[#202420]/12 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#595E59]">
                         <th className="py-1.5 pr-4">Food Item & Origin</th>
-                        <th className="px-3 py-1.5">Time</th>
+                        <th className="px-3 py-1.5">Logged</th>
                         <th className="px-3 py-1.5">Calories</th>
                         <th className="px-3 py-1.5">P / C / F (g)</th>
                         <th className="px-3 py-1.5">Fibre / Sugar / Na</th>
@@ -294,21 +345,22 @@ export function FoodLogSection({ entriesByMeal, onUpdateEntry, onRemoveEntry }) 
                             <EditEntryRow
                               key={item.entryId}
                               item={item}
-                              onSave={(id, fields) => {
-                                onUpdateEntry(id, fields);
-                                setEditingEntryId(null);
+                              isSaving={updatingEntryId === item.entryId}
+                              onSave={async (id, patchPayload) => {
+                                const res = await onUpdateEntry(id, patchPayload);
+                                if (res?.ok) {
+                                  setEditingEntryId(null);
+                                }
+                                return res;
                               }}
                               onCancel={() => setEditingEntryId(null)}
                             />
                           );
                         }
 
-                        const s = item.servings || 1;
                         const sourceMeta = getEntrySourceMeta(item.sourceType);
                         const isConfirmingDelete = confirmDeleteId === item.entryId;
-
-                        const scale = (v) =>
-                          v === null || v === undefined ? null : Number(v) * s;
+                        const isDeleting = deletingEntryId === item.entryId;
 
                         return (
                           <tr key={item.entryId}>
@@ -320,11 +372,11 @@ export function FoodLogSection({ entriesByMeal, onUpdateEntry, onRemoveEntry }) 
                                 <span className="font-mono uppercase tracking-wider text-[#48634D]">
                                   {sourceMeta.label}
                                 </span>
-                                {item.isMockData && (
+                                {item.hasUserCorrections && (
                                   <>
                                     <span className="text-[#202420]/25">·</span>
                                     <span className="font-mono uppercase tracking-wider text-[#9A6E1F]">
-                                      Mock Sample
+                                      Corrected
                                     </span>
                                   </>
                                 )}
@@ -336,19 +388,19 @@ export function FoodLogSection({ entriesByMeal, onUpdateEntry, onRemoveEntry }) 
                             </td>
 
                             <td className="px-3 py-2.5 tabular-nums font-semibold text-[#202420]">
-                              {formatCellValue(scale(item.calories), 0, ' kcal')}
+                              {formatCellValue(item.calories, 0, ' kcal')}
                             </td>
 
                             <td className="px-3 py-2.5 tabular-nums text-[#202420]">
-                              {formatCellValue(scale(item.protein_g), 1)} /{' '}
-                              {formatCellValue(scale(item.carbs_g), 1)} /{' '}
-                              {formatCellValue(scale(item.fats_g), 1)}
+                              {formatCellValue(item.protein_g, 1)} /{' '}
+                              {formatCellValue(item.carbs_g, 1)} /{' '}
+                              {formatCellValue(item.fats_g, 1)}
                             </td>
 
                             <td className="px-3 py-2.5 tabular-nums text-[#595E59]">
-                              {formatCellValue(scale(item.fibre_g), 1, 'g')} ·{' '}
-                              {formatCellValue(scale(item.sugar_g), 1, 'g')} ·{' '}
-                              {formatCellValue(scale(item.sodium_mg), 0, 'mg')}
+                              {formatCellValue(item.fibre_g, 1, 'g')} ·{' '}
+                              {formatCellValue(item.sugar_g, 1, 'g')} ·{' '}
+                              {formatCellValue(item.sodium_mg, 0, 'mg')}
                             </td>
 
                             <td className="py-2.5 pl-3 text-right">
@@ -356,16 +408,23 @@ export function FoodLogSection({ entriesByMeal, onUpdateEntry, onRemoveEntry }) 
                                 <div className="inline-flex items-center gap-1">
                                   <button
                                     type="button"
-                                    onClick={() => {
-                                      onRemoveEntry(item.entryId);
-                                      setConfirmDeleteId(null);
+                                    disabled={isDeleting}
+                                    onClick={async () => {
+                                      const res = await onRemoveEntry(item.entryId);
+                                      if (res?.ok) {
+                                        setConfirmDeleteId(null);
+                                      }
                                     }}
-                                    className="border border-[#B84F38] bg-[#B84F38] px-2 py-1 text-[10px] font-semibold text-[#F5F3ED]"
+                                    className="inline-flex items-center gap-1 border border-[#B84F38] bg-[#B84F38] px-2 py-1 text-[10px] font-semibold text-[#F5F3ED] disabled:opacity-50"
                                   >
-                                    Confirm
+                                    {isDeleting && (
+                                      <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                                    )}
+                                    <span>{isDeleting ? 'Deleting…' : 'Confirm'}</span>
                                   </button>
                                   <button
                                     type="button"
+                                    disabled={isDeleting}
                                     onClick={() => setConfirmDeleteId(null)}
                                     className="border border-[#202420]/20 bg-[#F5F3ED] px-2 py-1 text-[10px] text-[#202420]"
                                   >
@@ -376,6 +435,7 @@ export function FoodLogSection({ entriesByMeal, onUpdateEntry, onRemoveEntry }) 
                                 <div className="inline-flex items-center gap-1">
                                   <button
                                     type="button"
+                                    disabled={isDeleting}
                                     onClick={() => {
                                       setConfirmDeleteId(null);
                                       setEditingEntryId(item.entryId);
@@ -388,6 +448,7 @@ export function FoodLogSection({ entriesByMeal, onUpdateEntry, onRemoveEntry }) 
                                   </button>
                                   <button
                                     type="button"
+                                    disabled={isDeleting}
                                     onClick={() => {
                                       setEditingEntryId(null);
                                       setConfirmDeleteId(item.entryId);

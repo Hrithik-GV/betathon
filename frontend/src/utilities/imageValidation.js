@@ -5,8 +5,10 @@ export const ALLOWED_IMAGE_MIME_TYPES = new Set([
 ]);
 
 export const ALLOWED_IMAGE_EXTENSIONS = /\.(jpe?g|png|webp)$/i;
-export const MAX_IMAGE_SIZE_BYTES = 8 * 1024 * 1024; // 8 MB
-export const MIN_IMAGE_DIMENSION_PX = 120;
+export const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB (matches backend MAX_IMAGE_SIZE_MB=10)
+export const MIN_IMAGE_DIMENSION_PX = 16;
+export const RECOMMENDED_MIN_DIMENSION_PX = 120;
+export const MAX_IMAGE_DIMENSION_PX = 8000;
 
 export function formatFileSize(bytes) {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
@@ -44,7 +46,7 @@ export function validateImageFileSync(file) {
   if (file.size > MAX_IMAGE_SIZE_BYTES) {
     return {
       valid: false,
-      error: `Image size (${formatFileSize(file.size)}) exceeds the 8 MB limit. Please choose a smaller photograph.`,
+      error: `Image size (${formatFileSize(file.size)}) exceeds the 10 MB limit. Please choose a smaller photograph.`,
     };
   }
 
@@ -52,7 +54,7 @@ export function validateImageFileSync(file) {
 }
 
 /**
- * Asynchronous decode and minimum-resolution check in browser environments.
+ * Asynchronous decode and resolution check in browser environments.
  */
 export function validateImageDimensions(objectUrl) {
   return new Promise((resolve) => {
@@ -64,12 +66,25 @@ export function validateImageDimensions(objectUrl) {
     const img = new Image();
     img.onload = () => {
       if (
-        img.naturalWidth < MIN_IMAGE_DIMENSION_PX ||
-        img.naturalHeight < MIN_IMAGE_DIMENSION_PX
+        img.naturalWidth < RECOMMENDED_MIN_DIMENSION_PX ||
+        img.naturalHeight < RECOMMENDED_MIN_DIMENSION_PX
       ) {
         resolve({
           valid: false,
           error: `Photograph resolution (${img.naturalWidth}×${img.naturalHeight}px) is too low for reliable analysis. Capture a clearer image.`,
+          width: img.naturalWidth,
+          height: img.naturalHeight,
+        });
+        return;
+      }
+
+      if (
+        img.naturalWidth > MAX_IMAGE_DIMENSION_PX ||
+        img.naturalHeight > MAX_IMAGE_DIMENSION_PX
+      ) {
+        resolve({
+          valid: false,
+          error: `Photograph dimensions (${img.naturalWidth}×${img.naturalHeight}px) exceed the ${MAX_IMAGE_DIMENSION_PX}px limit.`,
           width: img.naturalWidth,
           height: img.naturalHeight,
         });
