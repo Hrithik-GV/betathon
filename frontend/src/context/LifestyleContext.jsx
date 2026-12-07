@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LifestyleContext } from '../hooks/useLifestyle';
+import { useNutrition } from '../hooks/useNutrition';
 import {
   checkBackendHealth,
   fetchBackendLifestyleAnalysis,
@@ -12,6 +13,7 @@ import {
 } from '../utilities/lifestyleValidation';
 
 export function LifestyleProvider({ children }) {
+  const { selectedDate, nutritionRevision } = useNutrition();
   const [habits, setHabits] = useState(DEFAULT_LIFESTYLE_INPUTS);
   const [draftNumbers, setDraftNumbers] = useState({});
   const [activePresetId, setActivePresetId] = useState('baseline');
@@ -20,7 +22,6 @@ export function LifestyleProvider({ children }) {
   const [cameraView, setCameraView] = useState('anterior');
   const [visualizationMode, setVisualizationMode] = useState('impact');
 
-  // Synchronous initial placeholder analysis in Demo Mode until backend health resolves
   const [analysis, setAnalysis] = useState(null);
   const [dataMode, setDataMode] = useState('demo'); // 'backend' | 'demo'
   const [backendConnected, setBackendConnected] = useState(null); // null = checking, true, false
@@ -28,56 +29,59 @@ export function LifestyleProvider({ children }) {
   const [analysisError, setAnalysisError] = useState(null);
   const [hasPendingChanges, setHasPendingChanges] = useState(false);
 
-  // Race-condition & duplicate-submission guards
   const requestSeqRef = useRef(0);
   const activeControllerRef = useRef(null);
   const isAnalyzingRef = useRef(false);
   const lastSubmittedSignatureRef = useRef(null);
+  const lastSyncedNutritionRef = useRef({ date: selectedDate, revision: nutritionRevision });
 
   const validation = useMemo(
     () => validateLifestyleInputs(habits, draftNumbers),
     [habits, draftNumbers]
   );
 
-  const executeDemoAnalysis = useCallback(async (targetHabits, { immediate = false } = {}) => {
-    const reqId = ++requestSeqRef.current;
-    activeControllerRef.current?.abort();
-    const controller = new AbortController();
-    activeControllerRef.current = controller;
+  const executeDemoAnalysis = useCallback(
+    async (targetHabits, { immediate = false } = {}) => {
+      const reqId = ++requestSeqRef.current;
+      activeControllerRef.current?.abort();
+      const controller = new AbortController();
+      activeControllerRef.current = controller;
 
-    if (!immediate) {
-      isAnalyzingRef.current = true;
-      setIsAnalyzing(true);
-    }
-    setAnalysisError(null);
+      if (!immediate) {
+        isAnalyzingRef.current = true;
+        setIsAnalyzing(true);
+      }
+      setAnalysisError(null);
 
-    try {
-      const demoResult = await runMockLifestyleAnalysis(targetHabits, {
-        signal: controller.signal,
-        immediate,
-      });
+      try {
+        const demoResult = await runMockLifestyleAnalysis(targetHabits, {
+          signal: controller.signal,
+          immediate,
+        });
 
-      if (reqId !== requestSeqRef.current || controller.signal.aborted) {
+        if (reqId !== requestSeqRef.current || controller.signal.aborted) {
+          return false;
+        }
+
+        setAnalysis(demoResult);
+        setDataMode('demo');
+        setHasPendingChanges(false);
+        return true;
+      } catch (err) {
+        if (err?.name === 'AbortError') return false;
+        if (reqId === requestSeqRef.current) {
+          setAnalysisError('Unable to run local demo simulation.');
+        }
         return false;
+      } finally {
+        if (reqId === requestSeqRef.current && !immediate) {
+          isAnalyzingRef.current = false;
+          setIsAnalyzing(false);
+        }
       }
-
-      setAnalysis(demoResult);
-      setDataMode('demo');
-      setHasPendingChanges(false);
-      return true;
-    } catch (err) {
-      if (err?.name === 'AbortError') return false;
-      if (reqId === requestSeqRef.current) {
-        setAnalysisError('Unable to run local demo simulation.');
-      }
-      return false;
-    } finally {
-      if (reqId === requestSeqRef.current && !immediate) {
-        isAnalyzingRef.current = false;
-        setIsAnalyzing(false);
-      }
-    }
-  }, []);
+    },
+    []
+  );
 
   const executeBackendAnalysis = useCallback(
     async (targetHabits, { force = false } = {}) => {
@@ -87,14 +91,16 @@ export function LifestyleProvider({ children }) {
         return false;
       }
 
-      const signature = JSON.stringify(targetHabits);
+      const signature = JSON.stringify({
+        ...targetHabits,
+        selectedDate,
+        nutritionRevision,
+      });
 
-      // Duplicate submission prevention while identical request is in-flight
       if (isAnalyzingRef.current && lastSubmittedSignatureRef.current === signature && !force) {
         return false;
       }
 
-      // Prevent redundant re-submission when already synced to backend with identical inputs
       if (
         !force &&
         !isAnalyzingRef.current &&
@@ -118,10 +124,10 @@ export function LifestyleProvider({ children }) {
 
       try {
         const result = await fetchBackendLifestyleAnalysis(targetHabits, {
+          nutritionDate: selectedDate,
           signal: controller.signal,
         });
 
-        // Guard against outdated responses overwriting newer results
         if (reqId !== requestSeqRef.current || controller.signal.aborted) {
           return false;
         }
@@ -136,7 +142,6 @@ export function LifestyleProvider({ children }) {
           return false;
         }
 
-        // Do NOT silently replace a failed backend request with mock data
         if (error?.code === 'NETWORK_ERROR' || error?.code === 'TIMEOUT') {
           setBackendConnected(false);
         }
@@ -149,7 +154,7 @@ export function LifestyleProvider({ children }) {
         }
       }
     },
-    [analysisError, dataMode, hasPendingChanges]
+    [analysisError, dataMode, hasPendingChanges, nutritionRevision, selectedDate]
   );
 
   // Initial health check & startup analysis
@@ -183,6 +188,29 @@ export function LifestyleProvider({ children }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Automatically re-run digital twin simulation when confirmed nutrition changes or log date switches
+  useEffect(() => {
+    const prev = lastSyncedNutritionRef.current;
+    if (prev.date === selectedDate && prev.revision === nutritionRevision) {
+      return;
+    }
+    lastSyncedNutritionRef.current = { date: selectedDate, revision: nutritionRevision };
+
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      if (backendConnected && validation.isValid) {
+        executeBackendAnalysis(habits, { force: true });
+      } else {
+        setHasPendingChanges(true);
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [backendConnected, executeBackendAnalysis, habits, nutritionRevision, selectedDate, validation.isValid]);
+
   const probeBackend = useCallback(async () => {
     const healthy = await checkBackendHealth();
     setBackendConnected(healthy);
@@ -210,7 +238,6 @@ export function LifestyleProvider({ children }) {
         return executeBackendAnalysis(habits, { force: forceBackendRetry });
       }
 
-      // Re-check health once before falling back to explicit Demo Mode
       const healthy = await checkBackendHealth();
       setBackendConnected(healthy);
 

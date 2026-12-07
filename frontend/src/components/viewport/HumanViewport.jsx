@@ -48,20 +48,69 @@ function ModelLoadingOverlay({ modelFilename }) {
   );
 }
 
-export function HumanViewport() {
-  const {
-    analysis,
-    habits,
-    isAnalyzing,
-    selectedOrgan,
-    selectedOrganId,
-    setSelectedOrganId,
-    clearSelectedOrgan,
-    cameraView,
-    setCameraView,
-    visualizationMode,
-    setVisualizationMode,
-  } = useLifestyle();
+export function HumanViewport({
+  overrideAnalysis,
+  overrideHabits,
+  overrideIsAnalyzing,
+  titleLabel = 'Human Anatomical Twin',
+  figCode = 'FIG. 01',
+  compact = false,
+  syncedOrganId,
+  onSelectOrganExternal,
+} = {}) {
+  const ctx = useLifestyle();
+  const isStandalone = overrideAnalysis !== undefined;
+
+  const analysis = isStandalone ? overrideAnalysis : ctx.analysis;
+  const habits = overrideHabits !== undefined ? overrideHabits : ctx.habits;
+  const isAnalyzing = overrideIsAnalyzing !== undefined ? overrideIsAnalyzing : ctx.isAnalyzing;
+
+  const [localOrganId, setLocalOrganId] = useState(null);
+  const [localCameraView, setLocalCameraView] = useState('anterior');
+  const [localVizMode, setLocalVizMode] = useState('impact');
+
+  const selectedOrganId =
+    syncedOrganId !== undefined
+      ? syncedOrganId
+      : isStandalone
+        ? localOrganId
+        : ctx.selectedOrganId;
+  const cameraView = isStandalone ? localCameraView : ctx.cameraView;
+  const setCameraView = isStandalone ? setLocalCameraView : ctx.setCameraView;
+  const visualizationMode = isStandalone ? localVizMode : ctx.visualizationMode;
+  const setVisualizationMode = isStandalone ? setLocalVizMode : ctx.setVisualizationMode;
+
+  const setSelectedOrganId = useCallback(
+    (organId, focusCamera = false) => {
+      if (onSelectOrganExternal) {
+        onSelectOrganExternal(organId);
+      }
+      if (isStandalone) {
+        setLocalOrganId(organId);
+        if (focusCamera && organId) setLocalCameraView('focused');
+      } else {
+        ctx.setSelectedOrganId(organId, focusCamera);
+      }
+    },
+    [ctx, isStandalone, onSelectOrganExternal]
+  );
+
+  const clearSelectedOrgan = useCallback(() => {
+    if (onSelectOrganExternal) {
+      onSelectOrganExternal(null);
+    }
+    if (isStandalone) {
+      setLocalOrganId(null);
+      setLocalCameraView('anterior');
+    } else {
+      ctx.clearSelectedOrgan();
+    }
+  }, [ctx, isStandalone, onSelectOrganExternal]);
+
+  const selectedOrgan = useMemo(() => {
+    if (!selectedOrganId || !analysis?.organs) return null;
+    return analysis.organs[selectedOrganId] || null;
+  }, [analysis, selectedOrganId]);
 
   const { modelPath, modelFilename, isModelAvailable, isCheckingModel } =
     useModelAvailability();
@@ -111,14 +160,18 @@ export function HumanViewport() {
 
   return (
     <section
-      aria-label="3D Anatomical Specimen Viewport"
-      className="relative flex h-[500px] flex-col justify-between border border-[#202420]/15 bg-[#E7E5DF] sm:h-[580px] lg:h-[690px]"
+      aria-label={`${titleLabel} 3D Anatomical Specimen Viewport`}
+      className={`relative flex flex-col justify-between border border-[#202420]/15 bg-[#E7E5DF] ${
+        compact
+          ? 'h-[430px] sm:h-[470px] lg:h-[520px]'
+          : 'h-[500px] sm:h-[580px] lg:h-[690px]'
+      }`}
     >
       {/* Top Exhibit Header & Controls */}
       <div className="relative z-10 flex flex-wrap items-start justify-between gap-3 border-b border-[#202420]/12 bg-[#F5F3ED]/95 px-4 py-3">
         <div>
           <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]">
-            <span>FIG. 01</span>
+            <span>{figCode}</span>
             <span className="text-[#202420]/25">/</span>
             <span>{selectedOrgan ? selectedOrgan.system : 'WHOLE-BODY OVERVIEW'}</span>
             {isAnalyzing && (
@@ -130,7 +183,7 @@ export function HumanViewport() {
           </div>
           <div className="mt-0.5 flex items-baseline gap-2.5">
             <span className="font-serif text-lg leading-tight text-[#202420]">
-              {selectedOrgan ? selectedOrgan.fullName : 'Human Anatomical Twin'}
+              {selectedOrgan ? selectedOrgan.fullName : titleLabel}
             </span>
             <span className="text-xs font-medium" style={{ color: activeImpact.hex }}>
               {activeImpact.shortLabel}
