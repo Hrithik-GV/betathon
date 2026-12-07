@@ -1,8 +1,10 @@
 import { RefreshCw, RotateCcw } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useLifestyle } from '../hooks/useLifestyle';
-import { COLORS, FONTS, SPACING } from '../theme/tokens';
-import { getImpactMeta } from '../utils/formatters';
+import { useLifestyle } from '../../hooks/useLifestyle';
+import { COLORS, FONTS, SPACING } from '../../theme/tokens';
+import { getImpactMeta } from '../../utils/formatters';
+import { BrandMark } from '../common/BrandMark';
+import { SpinningIcon } from '../common/SpinningIcon';
 
 export function HeaderBar() {
   const {
@@ -29,14 +31,19 @@ export function HeaderBar() {
   return (
     <View style={styles.container}>
       <View style={styles.topRow}>
-        <View>
-          <Text style={styles.wordmark}>BODYVERSE</Text>
-          <Text style={styles.subtitle}>INTERACTIVE LIFESTYLE & ANATOMY ATLAS</Text>
+        <View style={styles.brandRow}>
+          <BrandMark size={24} />
+          <View>
+            <Text style={styles.wordmark}>BODYVERSE</Text>
+            <Text style={styles.subtitle}>INTERACTIVE LIFESTYLE & ANATOMY ATLAS</Text>
+          </View>
         </View>
 
         <Pressable
           onPress={resetLifestyle}
           disabled={isAnalyzing}
+          accessibilityRole="button"
+          accessibilityLabel="Reset Lifestyle"
           style={({ pressed }) => [
             styles.resetBtn,
             pressed && styles.resetBtnPressed,
@@ -44,7 +51,7 @@ export function HeaderBar() {
           ]}
         >
           <RotateCcw size={12} color={COLORS.ink} />
-          <Text style={styles.resetText}>Reset</Text>
+          <Text style={styles.resetText}>Reset Lifestyle</Text>
         </Pressable>
       </View>
 
@@ -65,7 +72,13 @@ export function HeaderBar() {
         <Pressable
           onPress={probeBackend}
           disabled={isAnalyzing}
-          style={styles.sourceBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Check FastAPI backend connection and refresh"
+          style={({ pressed }) => [
+            styles.sourceBtn,
+            pressed && styles.sourceBtnPressed,
+            isAnalyzing && styles.disabled,
+          ]}
         >
           <View
             style={[
@@ -77,7 +90,9 @@ export function HeaderBar() {
             ]}
           />
           <Text style={styles.sourceText}>{sourceLabel}</Text>
-          <RefreshCw size={11} color={COLORS.inkMuted} />
+          <SpinningIcon active={isAnalyzing}>
+            <RefreshCw size={11} color={COLORS.inkMuted} />
+          </SpinningIcon>
         </Pressable>
       </View>
     </View>
@@ -97,33 +112,41 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: SPACING.md,
+    gap: SPACING.sm,
+  },
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+    flexShrink: 1,
   },
   wordmark: {
     fontFamily: FONTS.serifMedium,
-    fontSize: 24,
+    fontSize: 22,
     letterSpacing: -0.5,
     color: COLORS.ink,
+    lineHeight: 24,
   },
   subtitle: {
     fontFamily: FONTS.sansSemiBold,
-    fontSize: 9,
-    letterSpacing: 1.5,
+    fontSize: 8.5,
+    letterSpacing: 1.4,
     color: COLORS.inkMuted,
-    marginTop: 2,
+    marginTop: 1,
   },
   resetBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
     borderWidth: 1,
-    borderColor: COLORS.ruleStrong,
+    borderColor: COLORS.ruleMid,
     backgroundColor: COLORS.ivory,
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
   resetBtnPressed: {
     backgroundColor: COLORS.stone,
+    borderColor: COLORS.ink,
   },
   resetText: {
     fontFamily: FONTS.sansMedium,
@@ -140,6 +163,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: COLORS.ruleSubtle,
     paddingTop: SPACING.sm,
+    gap: SPACING.sm,
   },
   scoreWrap: {
     flexDirection: 'row',
@@ -156,13 +180,13 @@ const styles = StyleSheet.create({
   },
   metaLabel: {
     fontFamily: FONTS.sansSemiBold,
-    fontSize: 10,
+    fontSize: 9.5,
     letterSpacing: 1.2,
     color: COLORS.inkMuted,
   },
   scoreValue: {
     fontFamily: FONTS.sansSemiBold,
-    fontSize: 13,
+    fontSize: 12.5,
     color: COLORS.ink,
     fontVariant: ['tabular-nums'],
   },
@@ -173,11 +197,15 @@ const styles = StyleSheet.create({
   sourceBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
+    paddingVertical: 2,
+  },
+  sourceBtnPressed: {
+    opacity: 0.7,
   },
   sourceText: {
     fontFamily: FONTS.sansSemiBold,
-    fontSize: 10,
+    fontSize: 9.5,
     letterSpacing: 0.8,
     color: COLORS.inkMuted,
     textTransform: 'uppercase',

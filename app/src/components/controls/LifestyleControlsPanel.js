@@ -1,0 +1,503 @@
+import { AlertCircle, Loader2, RotateCcw } from 'lucide-react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useLifestyle } from '../../hooks/useLifestyle';
+import { COLORS, FONTS, SPACING } from '../../theme/tokens';
+import {
+  ALCOHOL_OPTIONS,
+  HABIT_PRESETS,
+  JUNK_FOOD_OPTIONS,
+  SLIDER_CONTROLS,
+  SMOKING_OPTIONS,
+  STRESS_LEVEL_OPTIONS,
+} from '../../utils/habitPresets';
+import { SpinningIcon } from '../common/SpinningIcon';
+import { HabitSlider } from './HabitSlider';
+import { SegmentedField } from './SegmentedField';
+import { SelectField } from './SelectField';
+
+export function LifestyleControlsPanel({ onAfterAnalyze }) {
+  const {
+    habits,
+    draftNumbers,
+    validation,
+    activePresetId,
+    dataMode,
+    backendConnected,
+    isAnalyzing,
+    analysisError,
+    hasPendingChanges,
+    updateHabit,
+    updateNumericDraft,
+    commitNumericDraft,
+    applyPreset,
+    resetLifestyle,
+    analyzeLifestyle,
+    retryBackendAnalysis,
+    switchToDemoMode,
+    clearAnalysisError,
+  } = useLifestyle();
+
+  const sliderByKey = Object.fromEntries(SLIDER_CONTROLS.map((c) => [c.key, c]));
+
+  const handleAnalyze = async () => {
+    const ok = await analyzeLifestyle();
+    if (ok && typeof onAfterAnalyze === 'function') {
+      onAfterAnalyze();
+    }
+  };
+
+  return (
+    <View style={styles.panel}>
+      {/* Panel Header */}
+      <View style={styles.panelHeader}>
+        <View style={styles.headerTopRow}>
+          <Text style={styles.eyebrow}>01 / HABIT PARAMETERS</Text>
+          <Text
+            style={[
+              styles.syncStatus,
+              {
+                color: isAnalyzing
+                  ? COLORS.forest
+                  : hasPendingChanges
+                    ? COLORS.rust
+                    : COLORS.inkFaint,
+              },
+            ]}
+          >
+            {isAnalyzing ? 'ANALYZING…' : hasPendingChanges ? 'MODIFIED' : 'SYNCED'}
+          </Text>
+        </View>
+        <Text style={styles.panelTitle}>Daily Lifestyle Inputs</Text>
+      </View>
+
+      {/* Reference Profiles */}
+      <View style={styles.presetsSection}>
+        <Text style={styles.presetsHeading}>REFERENCE PROFILES</Text>
+        <View style={styles.presetsGrid}>
+          {HABIT_PRESETS.map((preset) => {
+            const isActive = activePresetId === preset.id;
+            return (
+              <Pressable
+                key={preset.id}
+                disabled={isAnalyzing}
+                onPress={() => applyPreset(preset.id)}
+                style={({ pressed }) => [
+                  styles.presetBtn,
+                  isActive ? styles.presetBtnActive : styles.presetBtnInactive,
+                  pressed && !isActive && styles.presetBtnPressed,
+                  isAnalyzing && styles.disabled,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.presetCode,
+                    { color: isActive ? 'rgba(231, 229, 223, 0.75)' : COLORS.inkFaint },
+                  ]}
+                >
+                  {preset.code}
+                </Text>
+                <Text
+                  style={[
+                    styles.presetLabel,
+                    { color: isActive ? COLORS.ivory : COLORS.ink },
+                  ]}
+                >
+                  {preset.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      {/* 8 Schema-Aligned Scientific Inputs */}
+      <View style={styles.inputsContainer}>
+        <HabitSlider
+          control={sliderByKey.sleep_hours}
+          value={habits.sleep_hours}
+          draftValue={draftNumbers.sleep_hours}
+          error={validation.fieldErrors.sleep_hours}
+          disabled={isAnalyzing}
+          onSliderChange={updateHabit}
+          onNumericInput={updateNumericDraft}
+          onNumericBlur={commitNumericDraft}
+        />
+
+        <HabitSlider
+          control={sliderByKey.water_intake_liters}
+          value={habits.water_intake_liters}
+          draftValue={draftNumbers.water_intake_liters}
+          error={validation.fieldErrors.water_intake_liters}
+          disabled={isAnalyzing}
+          onSliderChange={updateHabit}
+          onNumericInput={updateNumericDraft}
+          onNumericBlur={commitNumericDraft}
+        />
+
+        <HabitSlider
+          control={sliderByKey.exercise_minutes}
+          value={habits.exercise_minutes}
+          draftValue={draftNumbers.exercise_minutes}
+          error={validation.fieldErrors.exercise_minutes}
+          disabled={isAnalyzing}
+          onSliderChange={updateHabit}
+          onNumericInput={updateNumericDraft}
+          onNumericBlur={commitNumericDraft}
+        />
+
+        <SegmentedField
+          index="04"
+          label="Junk Food Frequency"
+          options={JUNK_FOOD_OPTIONS}
+          value={habits.junk_food_frequency}
+          error={validation.fieldErrors.junk_food_frequency}
+          disabled={isAnalyzing}
+          onChange={(val) => updateHabit('junk_food_frequency', val)}
+        />
+
+        <SegmentedField
+          index="05"
+          label="Stress Level"
+          options={STRESS_LEVEL_OPTIONS}
+          value={habits.stress_level}
+          error={validation.fieldErrors.stress_level}
+          disabled={isAnalyzing}
+          onChange={(val) => updateHabit('stress_level', val)}
+        />
+
+        <HabitSlider
+          control={sliderByKey.screen_time_hours}
+          value={habits.screen_time_hours}
+          draftValue={draftNumbers.screen_time_hours}
+          error={validation.fieldErrors.screen_time_hours}
+          disabled={isAnalyzing}
+          onSliderChange={updateHabit}
+          onNumericInput={updateNumericDraft}
+          onNumericBlur={commitNumericDraft}
+        />
+
+        <SegmentedField
+          index="07"
+          label="Smoking Habits"
+          options={SMOKING_OPTIONS}
+          value={habits.smoking}
+          error={validation.fieldErrors.smoking}
+          disabled={isAnalyzing}
+          onChange={(val) => updateHabit('smoking', val)}
+        />
+
+        <SelectField
+          index="08"
+          label="Alcohol Consumption"
+          options={ALCOHOL_OPTIONS}
+          value={habits.alcohol_consumption}
+          error={validation.fieldErrors.alcohol_consumption}
+          disabled={isAnalyzing}
+          onChange={(val) => updateHabit('alcohol_consumption', val)}
+        />
+      </View>
+
+      {/* Validation / API Error Banner with Retry & Demo Fallback */}
+      {validation.formErrors.length > 0 || analysisError ? (
+        <View accessibilityRole="alert" style={styles.errorBanner}>
+          <AlertCircle size={14} color={COLORS.rust} style={styles.errorIcon} />
+          <View style={styles.errorContent}>
+            {validation.formErrors.map((msg) => (
+              <Text key={msg} style={styles.errorMsg}>
+                {msg}
+              </Text>
+            ))}
+            {analysisError ? <Text style={styles.errorMsg}>{analysisError}</Text> : null}
+
+            {analysisError ? (
+              <View style={styles.errorActions}>
+                <Pressable
+                  disabled={isAnalyzing}
+                  onPress={retryBackendAnalysis}
+                  style={styles.retryBtn}
+                >
+                  <Text style={styles.retryBtnText}>RETRY BACKEND</Text>
+                </Pressable>
+                <Pressable
+                  disabled={isAnalyzing}
+                  onPress={switchToDemoMode}
+                  style={styles.demoBtn}
+                >
+                  <Text style={styles.demoBtnText}>USE DEMO MODE</Text>
+                </Pressable>
+                <Pressable onPress={clearAnalysisError}>
+                  <Text style={styles.dismissText}>Dismiss</Text>
+                </Pressable>
+              </View>
+            ) : null}
+          </View>
+        </View>
+      ) : null}
+
+      {/* Action Footer */}
+      <View style={styles.actionFooter}>
+        <View style={styles.actionRow}>
+          <Pressable
+            disabled={!validation.isValid || isAnalyzing}
+            onPress={handleAnalyze}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.submitBtn,
+              pressed && styles.submitBtnPressed,
+              (!validation.isValid || isAnalyzing) && styles.submitBtnDisabled,
+            ]}
+          >
+            {isAnalyzing ? (
+              <SpinningIcon active>
+                <Loader2 size={14} color={COLORS.ivory} />
+              </SpinningIcon>
+            ) : null}
+            <Text style={styles.submitBtnText}>
+              {isAnalyzing ? 'Analyzing Lifestyle…' : 'Analyze Lifestyle'}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            disabled={isAnalyzing}
+            onPress={resetLifestyle}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.resetBtn,
+              pressed && styles.resetBtnPressed,
+              isAnalyzing && styles.disabled,
+            ]}
+          >
+            <RotateCcw size={13} color={COLORS.ink} />
+            <Text style={styles.resetBtnText}>Reset</Text>
+          </Pressable>
+        </View>
+
+        <Text style={styles.helperCaption}>
+          {isAnalyzing
+            ? 'Submitting validated inputs to FastAPI endpoint…'
+            : hasPendingChanges
+              ? 'Parameters modified. Submit Analyze Lifestyle to update results.'
+              : dataMode === 'backend' && backendConnected
+                ? 'Connected to FastAPI backend (/api/lifestyle/analyze).'
+                : 'Demo Mode active (backend offline). Tap Analyze to retry backend or update demo.'}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  panel: {
+    borderWidth: 1,
+    borderColor: COLORS.rule,
+    backgroundColor: COLORS.ivory,
+  },
+  panelHeader: {
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.rule,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md,
+  },
+  headerTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: SPACING.sm,
+  },
+  eyebrow: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 10,
+    letterSpacing: 1.5,
+    color: COLORS.inkMuted,
+  },
+  syncStatus: {
+    fontFamily: FONTS.mono,
+    fontSize: 10,
+    letterSpacing: 0.9,
+  },
+  panelTitle: {
+    fontFamily: FONTS.serifRegular,
+    fontSize: 20,
+    color: COLORS.ink,
+    marginTop: 4,
+  },
+  presetsSection: {
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.rule,
+    backgroundColor: COLORS.stonePanel,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md,
+  },
+  presetsHeading: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 10,
+    letterSpacing: 1.4,
+    color: COLORS.inkMuted,
+    marginBottom: SPACING.sm,
+  },
+  presetsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  presetBtn: {
+    width: '48.8%',
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  presetBtnActive: {
+    borderColor: COLORS.ink,
+    backgroundColor: COLORS.ink,
+  },
+  presetBtnInactive: {
+    borderColor: COLORS.rule,
+    backgroundColor: COLORS.ivory,
+  },
+  presetBtnPressed: {
+    borderColor: COLORS.ruleHover,
+  },
+  presetCode: {
+    fontFamily: FONTS.mono,
+    fontSize: 9,
+    letterSpacing: 0.8,
+  },
+  presetLabel: {
+    fontFamily: FONTS.sansMedium,
+    fontSize: 11.5,
+    marginTop: 2,
+  },
+  inputsContainer: {
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: 4,
+  },
+  errorBanner: {
+    marginHorizontal: SPACING.lg,
+    marginBottom: SPACING.md,
+    borderWidth: 1,
+    borderColor: COLORS.rustBorder,
+    backgroundColor: COLORS.rustSoft,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  errorIcon: {
+    marginTop: 2,
+  },
+  errorContent: {
+    flex: 1,
+    gap: 6,
+  },
+  errorMsg: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 11,
+    lineHeight: 15,
+    color: COLORS.rust,
+  },
+  errorActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+    paddingTop: 2,
+  },
+  retryBtn: {
+    borderWidth: 1,
+    borderColor: COLORS.rust,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  retryBtnText: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 10,
+    letterSpacing: 0.8,
+    color: COLORS.rust,
+  },
+  demoBtn: {
+    borderWidth: 1,
+    borderColor: COLORS.ruleStrong,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  demoBtnText: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 10,
+    letterSpacing: 0.8,
+    color: COLORS.ink,
+  },
+  dismissText: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 10.5,
+    color: COLORS.rust,
+    textDecorationLine: 'underline',
+  },
+  actionFooter: {
+    borderTopWidth: 1,
+    borderTopColor: COLORS.rule,
+    backgroundColor: COLORS.stonePanel,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: 14,
+  },
+  actionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  submitBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderColor: COLORS.ink,
+    backgroundColor: COLORS.ink,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  submitBtnPressed: {
+    borderColor: COLORS.forest,
+    backgroundColor: COLORS.forest,
+  },
+  submitBtnDisabled: {
+    borderColor: COLORS.ruleStrong,
+    backgroundColor: COLORS.disabledBg,
+  },
+  submitBtnText: {
+    fontFamily: FONTS.sansMedium,
+    fontSize: 12,
+    color: COLORS.ivory,
+  },
+  resetBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderColor: COLORS.ruleStrong,
+    backgroundColor: COLORS.ivory,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  resetBtnPressed: {
+    borderColor: COLORS.ink,
+    backgroundColor: COLORS.stone,
+  },
+  resetBtnText: {
+    fontFamily: FONTS.sansMedium,
+    fontSize: 12,
+    color: COLORS.ink,
+  },
+  helperCaption: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 10.5,
+    lineHeight: 14,
+    color: COLORS.inkMuted,
+    marginTop: 8,
+  },
+  disabled: {
+    opacity: 0.5,
+  },
+});

@@ -1,0 +1,591 @@
+import { ArrowLeft, Focus, Loader2 } from 'lucide-react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import { useLifestyle } from '../../hooks/useLifestyle';
+import { COLORS, FONTS, SPACING } from '../../theme/tokens';
+import { getImpactMeta } from '../../utils/formatters';
+import { ImpactDistributionStrip } from '../common/ImpactDistributionStrip';
+import { SpinningIcon } from '../common/SpinningIcon';
+
+export function OrganInsightsPanel({ onFocusOrgan }) {
+  const {
+    analysis,
+    dataMode,
+    isAnalyzing,
+    selectedOrgan,
+    selectedOrganId,
+    setSelectedOrganId,
+    clearSelectedOrgan,
+    setCameraView,
+  } = useLifestyle();
+
+  const sourceBanner =
+    dataMode === 'backend' && analysis?.ai_source === 'gemini'
+      ? 'FASTAPI BACKEND · GEMINI AI EXPLANATION'
+      : dataMode === 'backend' && analysis?.ai_source === 'rule_based_fallback'
+        ? 'FASTAPI BACKEND · RULE-BASED FALLBACK'
+        : 'DEMO MODE (BACKEND OFFLINE) · ILLUSTRATIVE SIMULATION';
+
+  const selectedImpact = selectedOrgan ? getImpactMeta(selectedOrgan.status) : null;
+
+  const handleFocus = () => {
+    setCameraView('focused');
+    if (typeof onFocusOrgan === 'function') {
+      onFocusOrgan();
+    }
+  };
+
+  return (
+    <View style={styles.panel}>
+      {/* Panel Header */}
+      <View style={styles.panelHeader}>
+        <View style={styles.titleBlock}>
+          <Text style={styles.eyebrow}>
+            02 / {selectedOrgan ? 'ORGAN MONOGRAPH' : 'ANATOMICAL OVERVIEW'}
+          </Text>
+          <Text style={styles.panelTitle}>
+            {selectedOrgan ? selectedOrgan.name : 'System Insights'}
+          </Text>
+        </View>
+
+        {selectedOrgan ? (
+          <View style={styles.headerActions}>
+            <Pressable
+              onPress={clearSelectedOrgan}
+              style={({ pressed }) => [styles.actionBtn, pressed && styles.actionBtnPressed]}
+            >
+              <ArrowLeft size={12} color={COLORS.ink} />
+              <Text style={styles.actionBtnText}>Overview</Text>
+            </Pressable>
+            <Pressable
+              onPress={handleFocus}
+              style={({ pressed }) => [styles.actionBtn, pressed && styles.actionBtnPressed]}
+            >
+              <Focus size={12} color={COLORS.ink} />
+              <Text style={styles.actionBtnText}>Focus</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <Text style={styles.systemsCount}>6 SYSTEMS</Text>
+        )}
+      </View>
+
+      {/* Explicit Source Notice */}
+      <View
+        style={[
+          styles.sourceBanner,
+          { backgroundColor: dataMode === 'demo' ? COLORS.goldSoft : COLORS.stoneBanner },
+        ]}
+      >
+        <Text
+          style={[
+            styles.sourceBannerText,
+            { color: dataMode === 'demo' ? COLORS.ink : COLORS.inkMuted },
+          ]}
+        >
+          {sourceBanner}
+        </Text>
+        {isAnalyzing ? (
+          <SpinningIcon active>
+            <Loader2 size={12} color={COLORS.inkMuted} />
+          </SpinningIcon>
+        ) : null}
+      </View>
+
+      {!analysis ? (
+        <View style={styles.loadingState}>
+          <SpinningIcon active>
+            <Loader2 size={14} color={COLORS.inkMuted} />
+          </SpinningIcon>
+          <Text style={styles.loadingText}>Connecting to BODYVERSE analysis service…</Text>
+        </View>
+      ) : (
+        <>
+          {/* Compact 3x2 Organ Navigation Index */}
+          <View style={styles.indexGrid}>
+            {analysis.organList.map((organ, index) => {
+              const active = organ.id === selectedOrganId;
+              const organImpact = getImpactMeta(organ.status);
+              const colBorder = index % 3 !== 0;
+              const rowBorder = index >= 3;
+
+              return (
+                <Pressable
+                  key={organ.id}
+                  onPress={() => setSelectedOrganId(organ.id, true)}
+                  style={({ pressed }) => [
+                    styles.indexCell,
+                    colBorder && styles.indexColBorder,
+                    rowBorder && styles.indexRowBorder,
+                    active ? styles.indexCellActive : pressed && styles.indexCellPressed,
+                  ]}
+                >
+                  <View style={styles.indexCellTop}>
+                    <Text style={styles.organCode}>{organ.code}</Text>
+                    <View style={[styles.organSquare, { backgroundColor: organImpact.hex }]} />
+                  </View>
+                  <Text numberOfLines={1} style={styles.organGridName}>
+                    {organ.name}
+                  </Text>
+                  {active ? (
+                    <View style={[styles.activeBar, { backgroundColor: organImpact.hex }]} />
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {!selectedOrgan ? (
+            <Animated.View
+              key="overview-mode"
+              entering={FadeIn.duration(180)}
+              exiting={FadeOut.duration(120)}
+              style={[isAnalyzing && styles.dimmed]}
+            >
+              <View style={styles.sectionBlock}>
+                <View style={styles.synthesisHeader}>
+                  <Text style={styles.subEyebrow}>WHOLE-BODY SYNTHESIS</Text>
+                  <Text style={styles.scoreInline}>Score {analysis.overall_score}/100</Text>
+                </View>
+
+                <Text style={styles.monographHeading}>Lifestyle Impact Overview</Text>
+                <Text style={styles.bodyCopy}>{analysis.summary}</Text>
+
+                <View style={styles.distributionBlock}>
+                  <Text style={[styles.subEyebrow, { marginBottom: 6 }]}>
+                    DISTRIBUTION ACROSS 6 ORGANS
+                  </Text>
+                  <ImpactDistributionStrip
+                    categoryCounts={analysis.categoryCounts}
+                    total={analysis.organList.length}
+                  />
+                </View>
+              </View>
+
+              <View style={styles.organListBlock}>
+                <Text style={[styles.subEyebrow, { marginBottom: 8 }]}>
+                  SELECT AN ORGAN TO INSPECT
+                </Text>
+                {analysis.organList.map((organ, idx) => {
+                  const meta = getImpactMeta(organ.status);
+                  return (
+                    <Pressable
+                      key={organ.id}
+                      onPress={() => setSelectedOrganId(organ.id, true)}
+                      style={({ pressed }) => [
+                        styles.organRow,
+                        idx > 0 && styles.rowDivider,
+                        pressed && styles.organRowPressed,
+                      ]}
+                    >
+                      <View style={styles.organRowLeft}>
+                        <Text style={styles.rowCode}>{organ.code}</Text>
+                        <View style={styles.organRowTextWrap}>
+                          <Text style={styles.rowOrganName}>{organ.name}</Text>
+                          <Text style={styles.rowOrganSystem}>{organ.system}</Text>
+                        </View>
+                      </View>
+                      <View style={styles.organRowRight}>
+                        <View style={[styles.organSquare, { backgroundColor: meta.hex }]} />
+                        <Text style={styles.rowStatusLabel}>{meta.shortLabel}</Text>
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </Animated.View>
+          ) : (
+            <Animated.View
+              key={selectedOrgan.id}
+              entering={FadeIn.duration(180)}
+              exiting={FadeOut.duration(120)}
+              style={[isAnalyzing && styles.dimmed]}
+            >
+              {/* Organ Name, System, Impact Category & Biological Function */}
+              <View style={styles.sectionBlock}>
+                <Text style={styles.subEyebrow}>{selectedOrgan.system}</Text>
+                <Text style={styles.monographHeading}>{selectedOrgan.fullName}</Text>
+
+                <View style={styles.impactMetaRow}>
+                  <View style={styles.impactBadge}>
+                    <View
+                      style={[styles.impactSquare, { backgroundColor: selectedImpact.hex }]}
+                    />
+                    <Text style={[styles.impactLabel, { color: selectedImpact.hex }]}>
+                      {selectedImpact.label}
+                    </Text>
+                  </View>
+                  <Text style={styles.impactScore}>
+                    IMPACT {selectedOrgan.impact_score}/100
+                  </Text>
+                </View>
+
+                <View style={styles.bioBlock}>
+                  <Text style={styles.subEyebrow}>BIOLOGICAL FUNCTION</Text>
+                  <Text style={styles.bodyCopy}>{selectedOrgan.biologicalFunction}</Text>
+                </View>
+              </View>
+
+              {/* AI / Educational Explanation */}
+              <View style={styles.explanationBlock}>
+                <Text style={styles.subEyebrow}>
+                  {dataMode === 'backend' && analysis.ai_source === 'gemini'
+                    ? 'GEMINI EDUCATIONAL EXPLANATION'
+                    : 'EDUCATIONAL LIFESTYLE EXPLANATION'}
+                </Text>
+                <Text style={styles.explanationText}>{selectedOrgan.explanation}</Text>
+              </View>
+
+              {/* Triggered Lifestyle Factors */}
+              <View style={styles.factorsBlock}>
+                <Text style={[styles.subEyebrow, { marginBottom: 10 }]}>
+                  RELEVANT TRIGGERED FACTORS
+                </Text>
+                {selectedOrgan.reasons.length === 0 ? (
+                  <Text style={styles.emptyFactors}>
+                    No adverse lifestyle rules were triggered for {selectedOrgan.name.toLowerCase()} under current inputs.
+                  </Text>
+                ) : (
+                  <View>
+                    {selectedOrgan.reasons.map((reason, idx) => (
+                      <View
+                        key={reason}
+                        style={[
+                          styles.factorRow,
+                          idx > 0 && styles.factorDivider,
+                        ]}
+                      >
+                        <Text style={styles.factorIndex}>0{idx + 1}</Text>
+                        <Text style={styles.factorText}>{reason}</Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </View>
+            </Animated.View>
+          )}
+        </>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  panel: {
+    borderWidth: 1,
+    borderColor: COLORS.rule,
+    backgroundColor: COLORS.ivory,
+  },
+  panelHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.rule,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md,
+    gap: SPACING.sm,
+  },
+  titleBlock: {
+    flexShrink: 1,
+  },
+  eyebrow: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 10,
+    letterSpacing: 1.5,
+    color: COLORS.inkMuted,
+  },
+  panelTitle: {
+    fontFamily: FONTS.serifRegular,
+    fontSize: 20,
+    color: COLORS.ink,
+    marginTop: 4,
+  },
+  systemsCount: {
+    fontFamily: FONTS.mono,
+    fontSize: 10,
+    letterSpacing: 0.9,
+    color: COLORS.inkFaint,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  actionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1,
+    borderColor: COLORS.ruleMid,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  actionBtnPressed: {
+    borderColor: COLORS.ink,
+    backgroundColor: COLORS.stone,
+  },
+  actionBtnText: {
+    fontFamily: FONTS.sansMedium,
+    fontSize: 11,
+    color: COLORS.ink,
+  },
+  sourceBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.ruleDivider,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: 6,
+  },
+  sourceBannerText: {
+    fontFamily: FONTS.mono,
+    fontSize: 9,
+    letterSpacing: 1.0,
+    flexShrink: 1,
+  },
+  loadingState: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: 32,
+  },
+  loadingText: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 12,
+    color: COLORS.inkMuted,
+  },
+  indexGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.rule,
+    backgroundColor: COLORS.stoneHeader,
+  },
+  indexCell: {
+    width: '33.3333%',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    position: 'relative',
+  },
+  indexColBorder: {
+    borderLeftWidth: 1,
+    borderLeftColor: COLORS.ruleDivider,
+  },
+  indexRowBorder: {
+    borderTopWidth: 1,
+    borderTopColor: COLORS.ruleDivider,
+  },
+  indexCellActive: {
+    backgroundColor: COLORS.ivory,
+  },
+  indexCellPressed: {
+    backgroundColor: COLORS.stone,
+  },
+  indexCellTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 4,
+  },
+  organCode: {
+    fontFamily: FONTS.mono,
+    fontSize: 9,
+    color: COLORS.inkFaint,
+  },
+  organSquare: {
+    width: 8,
+    height: 8,
+  },
+  organGridName: {
+    fontFamily: FONTS.sansMedium,
+    fontSize: 11.5,
+    color: COLORS.ink,
+    marginTop: 3,
+  },
+  activeBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 2,
+  },
+  dimmed: {
+    opacity: 0.6,
+  },
+  sectionBlock: {
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.rule,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.lg,
+  },
+  synthesisHeader: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: SPACING.sm,
+  },
+  subEyebrow: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 10,
+    letterSpacing: 1.3,
+    textTransform: 'uppercase',
+    color: COLORS.inkMuted,
+  },
+  scoreInline: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 12,
+    color: COLORS.ink,
+    fontVariant: ['tabular-nums'],
+  },
+  monographHeading: {
+    fontFamily: FONTS.serifRegular,
+    fontSize: 22,
+    lineHeight: 27,
+    color: COLORS.ink,
+    marginTop: 4,
+  },
+  bodyCopy: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 12,
+    lineHeight: 19,
+    color: COLORS.inkBody,
+    marginTop: 8,
+  },
+  distributionBlock: {
+    marginTop: SPACING.lg,
+  },
+  organListBlock: {
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md,
+  },
+  organRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: SPACING.md,
+    paddingVertical: 10,
+  },
+  rowDivider: {
+    borderTopWidth: 1,
+    borderTopColor: COLORS.ruleSubtle,
+  },
+  organRowPressed: {
+    backgroundColor: COLORS.stoneHeader,
+  },
+  organRowLeft: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 10,
+    flexShrink: 1,
+  },
+  rowCode: {
+    fontFamily: FONTS.mono,
+    fontSize: 10,
+    color: COLORS.inkFaint,
+  },
+  organRowTextWrap: {
+    flexShrink: 1,
+  },
+  rowOrganName: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 12,
+    color: COLORS.ink,
+  },
+  rowOrganSystem: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 11,
+    color: COLORS.inkMuted,
+  },
+  organRowRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  rowStatusLabel: {
+    fontFamily: FONTS.sansMedium,
+    fontSize: 11,
+    color: COLORS.ink,
+  },
+  impactMetaRow: {
+    marginTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.ruleSubtle,
+    paddingTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: SPACING.sm,
+  },
+  impactBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 1,
+  },
+  impactSquare: {
+    width: 10,
+    height: 10,
+  },
+  impactLabel: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 12,
+    flexShrink: 1,
+  },
+  impactScore: {
+    fontFamily: FONTS.mono,
+    fontSize: 10,
+    letterSpacing: 0.8,
+    color: COLORS.inkMuted,
+  },
+  bioBlock: {
+    marginTop: 12,
+  },
+  explanationBlock: {
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.rule,
+    backgroundColor: COLORS.stoneHeader,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: 14,
+  },
+  explanationText: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 12,
+    lineHeight: 19,
+    color: COLORS.ink,
+    marginTop: 4,
+  },
+  factorsBlock: {
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.lg,
+  },
+  emptyFactors: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 12,
+    lineHeight: 18,
+    color: COLORS.inkMuted,
+  },
+  factorRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 10,
+    paddingVertical: 8,
+  },
+  factorDivider: {
+    borderTopWidth: 1,
+    borderTopColor: COLORS.ruleSubtle,
+  },
+  factorIndex: {
+    fontFamily: FONTS.mono,
+    fontSize: 10,
+    color: COLORS.inkFaint,
+  },
+  factorText: {
+    fontFamily: FONTS.sansMedium,
+    fontSize: 12,
+    color: COLORS.ink,
+    flex: 1,
+  },
+});
