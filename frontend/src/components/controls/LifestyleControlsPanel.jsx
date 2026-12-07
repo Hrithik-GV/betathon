@@ -82,7 +82,7 @@ export function LifestyleControlsPanel() {
       <div className="border-b border-[#202420]/15 px-4 py-3">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#595E59]">
-            01 / Habit Parameters
+            Lifestyle
           </span>
           <span
             aria-live="polite"
@@ -98,11 +98,13 @@ export function LifestyleControlsPanel() {
           </span>
         </div>
         <h2 className="mt-1 font-serif text-xl font-normal text-[#202420]">
-          Daily Lifestyle Inputs
+          Daily habits
         </h2>
       </div>
 
       {/* Reference Profiles */}
+      <details className="bv-details">
+        <summary>Reference profiles</summary>
       <div className="border-b border-[#202420]/15 bg-[#E7E5DF]/50 px-4 py-3">
         <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]">
           Reference Profiles
@@ -138,6 +140,7 @@ export function LifestyleControlsPanel() {
         </div>
       </div>
 
+      </details>
       {/* Lifestyle Parameters + Nutrition Module Link */}
       <form onSubmit={handleSubmit} noValidate className="flex flex-col">
         <div className="px-4 py-1">
@@ -195,6 +198,8 @@ export function LifestyleControlsPanel() {
             onChange={(val) => updateHabit('stress_level', val)}
           />
 
+          <details className="bv-details">
+            <summary>More lifestyle inputs</summary>
           <HabitSlider
             control={sliderByKey.screen_time_hours}
             value={habits.screen_time_hours}
@@ -241,6 +246,7 @@ export function LifestyleControlsPanel() {
             onChange={(val) => updateHabit('alcohol_consumption', val)}
           />
 
+          </details>
           {/* 08 Nutrition Module Link */}
           <div className="border-t border-[#202420]/10 py-3.5">
             <div className="flex items-baseline justify-between gap-2">
@@ -330,7 +336,7 @@ export function LifestyleControlsPanel() {
             <span>What-If Simulation (hypothetical — not saved to history)</span>
           </label>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="submit"
               disabled={!validation.isValid || isAnalyzing}
@@ -345,7 +351,7 @@ export function LifestyleControlsPanel() {
               disabled={!validation.isValid || isAnalyzing || isSavingDaily}
               onClick={handleSaveDailyRecord}
               className="inline-flex items-center justify-center gap-1.5 border border-[#48634D]/50 bg-[#F5F3ED] px-2.5 py-2 text-xs font-medium text-[#48634D] transition-colors hover:border-[#48634D] hover:bg-[#48634D] hover:text-[#F5F3ED] disabled:cursor-not-allowed disabled:opacity-50"
-              title="Persist daily lifestyle record in MongoDB"
+              title="Save lifestyle record for the selected day"
             >
               <BookmarkCheck className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{isSavingDaily ? 'Saving…' : 'Save Day'}</span>
@@ -367,11 +373,11 @@ export function LifestyleControlsPanel() {
           )}
           <p className="mt-2 text-[10px] leading-snug text-[#595E59]">
             {isAnalyzing
-              ? 'Submitting validated inputs to FastAPI endpoint…'
+              ? 'Analyzing your inputs...'
               : hasPendingChanges
                 ? 'Parameters modified. Submit Analyze Lifestyle to update results.'
                 : dataMode === 'backend' && backendConnected
-                  ? 'Connected to FastAPI backend (/api/lifestyle/analyze).'
+                  ? 'Analysis up to date.'
                   : 'Demo Mode active (backend offline). Click Analyze to retry backend or update demo.'}
           </p>
         </div>

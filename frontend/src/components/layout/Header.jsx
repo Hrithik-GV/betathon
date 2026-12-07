@@ -1,7 +1,6 @@
 import { RefreshCw, RotateCcw } from 'lucide-react';
 import { Link, NavLink } from 'react-router-dom';
 import { useLifestyle } from '../../hooks/useLifestyle';
-import { getImpactMeta } from '../../utilities/formatters';
 
 const NAV_ITEMS = [
   { to: '/', index: '01', label: '3D Studio', end: true },
@@ -23,7 +22,6 @@ export function Header() {
     probeBackend,
   } = useLifestyle();
 
-  const overallMeta = analysis ? getImpactMeta(analysis.overallCategory) : null;
 
   const sourceLabel = isAnalyzing
     ? 'Analyzing…'
@@ -48,36 +46,17 @@ export function Header() {
           </Link>
           <span className="hidden h-3.5 w-px bg-[#202420]/20 sm:inline-block" aria-hidden="true" />
           <span className="hidden text-[10px] font-semibold uppercase tracking-[0.18em] text-[#595E59] sm:inline">
-            Interactive Lifestyle & Anatomy Atlas
+            Human digital twin
           </span>
         </div>
 
         {/* Status & Actions */}
         <div className="flex flex-wrap items-center gap-4 sm:gap-6">
-          {analysis && overallMeta && (
-            <div className="flex items-center gap-2 text-xs">
-              <span
-                className="inline-block h-2 w-2"
-                style={{ backgroundColor: overallMeta.hex }}
-                aria-hidden="true"
-              />
-              <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]">
-                Lifestyle Score
-              </span>
-              <span className="tabular-nums font-semibold text-[#202420]">
-                {analysis.overall_score}
-                <span className="font-normal text-[#7E827D]">/100</span>
-              </span>
-            </div>
-          )}
-
-          <span className="hidden h-4 w-px bg-[#202420]/15 md:inline-block" aria-hidden="true" />
-
           <button
             type="button"
             disabled={isAnalyzing}
             onClick={probeBackend}
-            className="hidden items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59] transition-colors hover:text-[#202420] disabled:opacity-50 md:inline-flex"
+            className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59] transition-colors hover:text-[#202420] disabled:opacity-50"
             title="Check FastAPI backend connection and refresh"
           >
             <span
@@ -121,7 +100,7 @@ export function Header() {
                   }`
                 }
               >
-                <span className="font-mono text-[10px] text-[#7E827D]">{item.index}</span>
+
                 <span>{item.label}</span>
               </NavLink>
             ))}

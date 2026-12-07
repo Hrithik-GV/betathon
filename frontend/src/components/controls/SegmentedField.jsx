@@ -2,13 +2,13 @@ import { useRef } from 'react';
 
 export function SegmentedField({
   id,
-  index,
   label,
   options,
   value,
   caption,
   error,
   disabled,
+  baseline,
   onChange,
 }) {
   const buttonRefs = useRef([]);
@@ -39,12 +39,10 @@ export function SegmentedField({
     <div className="border-b border-[#202420]/10 py-3.5 last:border-b-0">
       <div className="flex items-baseline justify-between gap-2">
         <span id={labelId} className="flex items-baseline gap-2 text-xs font-medium text-[#202420]">
-          <span className="font-mono text-[10px] text-[#7E827D]">{index}</span>
+
           <span>{label}</span>
         </span>
-        <span className="text-xs font-semibold text-[#202420]">
-          {selectedOption.label}
-        </span>
+
       </div>
 
       <div
@@ -83,9 +81,15 @@ export function SegmentedField({
         })}
       </div>
 
+      {baseline !== undefined && (
+        <p className="mt-1 text-[11px] text-[#595E59]">Current: <span className="font-medium text-[#202420]">{baseline}</span></p>
+      )}
+      <details className="bv-field-help">
+        <summary>About {label}</summary>
       <p id={descId} className="mt-1.5 text-[11px] leading-snug text-[#595E59]">
         {selectedOption.note || caption}
       </p>
+      </details>
 
       {error && (
         <p id={errorId} role="alert" className="mt-1 text-[11px] font-medium text-[#B84F38]">

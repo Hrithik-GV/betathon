@@ -60,6 +60,7 @@ export function PackagedLabelReview({
     [scanResult]
   );
 
+  const [showNutrientDetails, setShowNutrientDetails] = useState(false);
   const [selectedColumnIdx, setSelectedColumnIdx] = useState(0);
   const currentColumn = columns[selectedColumnIdx] || columns[0];
 
@@ -541,6 +542,14 @@ export function PackagedLabelReview({
         )}
       </div>
 
+      <button
+        type="button"
+        aria-expanded={showNutrientDetails}
+        onClick={() => setShowNutrientDetails((value) => !value)}
+        className="text-xs font-medium text-[#48634D] underline underline-offset-4"
+      >
+        {showNutrientDetails ? 'Hide additional nutrients' : 'Show additional nutrients'}
+      </button>
       {/* Original Printed Values vs Backend Calculated Intake Comparison Table */}
       <div className="overflow-x-auto border border-[#202420]/15 bg-[#F5F3ED]">
         <table className="w-full border-collapse text-left text-xs">
@@ -554,7 +563,7 @@ export function PackagedLabelReview({
             </tr>
           </thead>
           <tbody className="divide-y divide-[#202420]/10">
-            {PACKAGED_NUTRIENT_FIELDS.map((field) => {
+            {PACKAGED_NUTRIENT_FIELDS.filter((_, index) => showNutrientDetails || index < 4).map((field) => {
               const printedVal = label[field.key];
               const calcVal = portionResult?.calculatedNutrients?.[field.key];
               const isMissingPrinted = printedVal === null || printedVal === undefined;

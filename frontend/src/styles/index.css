@@ -113,3 +113,35 @@ input[type="range"].bv-slider::-moz-range-thumb {
 ::-webkit-scrollbar-thumb {
   background: rgba(32, 36, 32, 0.2);
 }
+
+/* Shared disclosure surfaces for secondary information. */
+.bv-details {
+  border-block: 1px solid var(--bv-rule);
+  min-width: 0;
+}
+.bv-details > summary {
+  padding: 0.85rem 1rem;
+  color: var(--bv-ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.bv-details > summary::marker,
+.bv-field-help > summary::marker { color: var(--bv-forest); }
+.bv-details[open] > summary { border-bottom: 1px solid var(--bv-rule); }
+.bv-field-help > summary {
+  width: fit-content;
+  padding-block: 0.25rem;
+  font-size: 0.6875rem;
+  color: var(--bv-ink-muted);
+  cursor: pointer;
+}
+@layer base {
+  :where(button, a, input, select, summary):focus-visible {
+    outline: 2px solid var(--bv-forest);
+    outline-offset: 3px;
+  }
+  :where(button, summary, a, input, select) { touch-action: manipulation; }
+  h1 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+}

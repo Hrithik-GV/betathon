@@ -112,7 +112,7 @@ export function WhatIfPage() {
             Hypothetical Digital Twin Comparison · Not Saved to History
           </div>
           <h1 className="mt-1 font-serif text-3xl font-normal text-[#202420]">
-            What-If Body Simulator
+            What-If Simulator
           </h1>
         </div>
 
@@ -151,11 +151,14 @@ export function WhatIfPage() {
         </div>
       </div>
 
+      <p className="text-xs leading-relaxed text-[#595E59]">
+        Compare your current lifestyle inputs with a hypothetical scenario. Current inputs are the baseline, not a historical measurement. Hypothetical changes are not saved to history.
+      </p>
       {/* Score Delta Banner */}
       <div className="grid grid-cols-1 border border-[#202420]/15 bg-[#F5F3ED] sm:grid-cols-3">
         <div className="px-5 py-3.5">
           <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]">
-            Current Body Score
+            Current simulated score
           </div>
           <div className="mt-1 font-serif text-3xl tabular-nums text-[#202420]">
             {currentScore}
@@ -164,7 +167,7 @@ export function WhatIfPage() {
         </div>
         <div className="border-t border-[#202420]/12 px-5 py-3.5 sm:border-l sm:border-t-0">
           <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]">
-            What-If Body Score
+            Hypothetical score
           </div>
           <div className="mt-1 font-serif text-3xl tabular-nums text-[#202420]">
             {whatIfScore}
@@ -174,7 +177,7 @@ export function WhatIfPage() {
         <div className="border-t border-[#202420]/12 bg-[#E7E5DF]/35 px-5 py-3.5 sm:border-l sm:border-t-0">
           <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]">
             <ArrowRightLeft className="h-3 w-3" aria-hidden="true" />
-            <span>Projected Difference</span>
+            <span>Simulated difference</span>
           </div>
           <div
             className={`mt-1 font-serif text-3xl tabular-nums ${
@@ -237,6 +240,7 @@ export function WhatIfPage() {
           <div className="mt-2 grid grid-cols-1 gap-x-6 sm:grid-cols-2">
             <HabitSlider
               control={sliderByKey.sleep_hours}
+              baseline={`${habits.sleep_hours ?? 'Not available'} ${sliderByKey.sleep_hours.unit}`}
               value={whatIfHabits.sleep_hours}
               disabled={isSimulating}
               onSliderChange={updateWhatIfField}
@@ -245,6 +249,7 @@ export function WhatIfPage() {
             />
             <HabitSlider
               control={sliderByKey.water_intake_liters}
+              baseline={`${habits.water_intake_liters ?? 'Not available'} ${sliderByKey.water_intake_liters.unit}`}
               value={whatIfHabits.water_intake_liters}
               disabled={isSimulating}
               onSliderChange={updateWhatIfField}
@@ -253,14 +258,20 @@ export function WhatIfPage() {
             />
             <HabitSlider
               control={sliderByKey.exercise_minutes}
+              baseline={`${habits.exercise_minutes ?? 'Not available'} ${sliderByKey.exercise_minutes.unit}`}
               value={whatIfHabits.exercise_minutes}
               disabled={isSimulating}
               onSliderChange={updateWhatIfField}
               onNumericInput={updateWhatIfField}
               onNumericBlur={() => {}}
             />
+          </div>
+          <details className="bv-details mt-3">
+            <summary>More lifestyle controls</summary>
+            <div className="grid grid-cols-1 gap-x-6 px-3 sm:grid-cols-2">
             <HabitSlider
               control={sliderByKey.screen_time_hours}
+              baseline={`${habits.screen_time_hours ?? 'Not available'} ${sliderByKey.screen_time_hours.unit}`}
               value={whatIfHabits.screen_time_hours}
               disabled={isSimulating}
               onSliderChange={updateWhatIfField}
@@ -270,6 +281,7 @@ export function WhatIfPage() {
             {sliderByKey.sitting_hours && (
               <HabitSlider
                 control={sliderByKey.sitting_hours}
+              baseline={`${habits.sitting_hours ?? 'Not available'} ${sliderByKey.sitting_hours.unit}`}
                 value={whatIfHabits.sitting_hours ?? 6}
                 disabled={isSimulating}
                 onSliderChange={updateWhatIfField}
@@ -282,6 +294,7 @@ export function WhatIfPage() {
               index="06"
               label="Sleep Quality"
               options={SLEEP_QUALITY_OPTIONS}
+              baseline={SLEEP_QUALITY_OPTIONS.find((option) => option.value === habits.sleep_quality)?.label ?? 'Not available'}
               value={whatIfHabits.sleep_quality || 'good'}
               disabled={isSimulating}
               onChange={(val) => updateWhatIfField('sleep_quality', val)}
@@ -291,6 +304,7 @@ export function WhatIfPage() {
               index="07"
               label="Stress Level"
               options={STRESS_LEVEL_OPTIONS}
+              baseline={STRESS_LEVEL_OPTIONS.find((option) => option.value === habits.stress_level)?.label ?? 'Not available'}
               value={whatIfHabits.stress_level}
               disabled={isSimulating}
               onChange={(val) => updateWhatIfField('stress_level', val)}
@@ -300,6 +314,7 @@ export function WhatIfPage() {
               index="08"
               label="Smoking Habits"
               options={SMOKING_OPTIONS}
+              baseline={SMOKING_OPTIONS.find((option) => option.value === habits.smoking)?.label ?? 'Not available'}
               value={whatIfHabits.smoking}
               disabled={isSimulating}
               onChange={(val) => updateWhatIfField('smoking', val)}
@@ -309,11 +324,13 @@ export function WhatIfPage() {
               index="09"
               label="Alcohol Consumption"
               options={ALCOHOL_OPTIONS}
+              baseline={ALCOHOL_OPTIONS.find((option) => option.value === habits.alcohol_consumption)?.label ?? 'Not available'}
               value={whatIfHabits.alcohol_consumption}
               disabled={isSimulating}
               onChange={(val) => updateWhatIfField('alcohol_consumption', val)}
             />
-          </div>
+            </div>
+          </details>
         </section>
 
         {/* Organ-by-Organ Comparison Table */}
@@ -343,6 +360,7 @@ export function WhatIfPage() {
                   key={organId}
                   type="button"
                   onClick={() => setComparedOrganId(isSelected ? null : organId)}
+                  aria-expanded={isSelected}
                   className={`flex w-full items-center justify-between gap-3 px-3 py-3 text-left transition-colors hover:bg-[#E7E5DF]/60 ${
                     isSelected ? 'bg-[#E7E5DF]' : ''
                   }`}
@@ -351,7 +369,7 @@ export function WhatIfPage() {
                     <div className="text-xs font-semibold capitalize text-[#202420]">
                       {cur?.fullName || organId}
                     </div>
-                    <div className="mt-0.5 text-[11px] text-[#595E59]">
+                    <div className={`${isSelected ? '' : 'hidden'} mt-0.5 text-[11px] text-[#595E59]`}>
                       {sim?.reasons?.length
                         ? sim.reasons.join(' · ')
                         : 'No lifestyle alerts triggered'}
@@ -392,6 +410,7 @@ export function WhatIfPage() {
           </div>
         </section>
       </div>
+      <p className="text-xs leading-relaxed text-[#595E59]">{analysis?.disclaimer}</p>
     </div>
   );
 }

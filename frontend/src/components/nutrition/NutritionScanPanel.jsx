@@ -1,10 +1,6 @@
 import { AlertCircle, Loader2, PenSquare, RefreshCw, X } from 'lucide-react';
 import { useState } from 'react';
 import { useNutrition } from '../../hooks/useNutrition';
-import {
-  SCAN_MEAL_ENDPOINT,
-  SCAN_PACKAGE_ENDPOINT,
-} from '../../services/nutritionService';
 import { ImageUploader } from '../common/ImageUploader';
 import { ManualEntryPanel } from './ManualEntryPanel';
 import { MealAnalysisReview } from './MealAnalysisReview';
@@ -59,8 +55,8 @@ function NutritionScanPanelInner({ mode }) {
         <div>
           <div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#595E59]">
             {isMeal
-              ? `AI Food Scanner · POST ${SCAN_MEAL_ENDPOINT}`
-              : `Packaged Food Scanner · POST ${SCAN_PACKAGE_ENDPOINT}`}
+              ? 'AI Food Scanner'
+              : 'Packaged Food Scanner'}
           </div>
           <h2 className="mt-0.5 font-serif text-xl font-normal text-[#202420]">
             {isMeal ? 'Analyze Meal Photograph' : 'Scan Packaged Food Nutrition Label'}

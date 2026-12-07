@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 # Load environment variables from backend/.env if present.
 _ENV_PATH = Path(__file__).resolve().parent / ".env"
-load_dotenv(dotenv_path=_ENV_PATH)
+load_dotenv(dotenv_path=_ENV_PATH, override=True)
 
 APP_TITLE = "BODYVERSE API"
 APP_VERSION = "1.0.0"

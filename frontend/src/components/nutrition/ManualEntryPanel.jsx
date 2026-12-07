@@ -206,8 +206,7 @@ export function ManualEntryPanel() {
           <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]">
             Nutritional Values (Leave Unknown Fields Blank — Preserved as Not Available)
           </div>
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
-            {PACKAGED_NUTRIENT_FIELDS.map((field) => (
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">{PACKAGED_NUTRIENT_FIELDS.slice(0, 4).map((field) => (
               <div key={field.key}>
                 <label
                   htmlFor={`manual-${field.key}`}
@@ -232,7 +231,36 @@ export function ManualEntryPanel() {
                 />
               </div>
             ))}
-          </div>
+</div>
+              <details className="bv-details mt-3">
+  <summary>Additional nutrients</summary>
+  <div className="grid grid-cols-2 gap-2.5 p-3 sm:grid-cols-3">{PACKAGED_NUTRIENT_FIELDS.slice(4).map((field) => (
+              <div key={field.key}>
+                <label
+                  htmlFor={`manual-${field.key}`}
+                  className="block text-[10px] text-[#595E59]"
+                >
+                  {field.label} ({field.unit})
+                </label>
+                <input
+                  id={`manual-${field.key}`}
+                  type="number"
+                  min={0}
+                  step={field.step}
+                  disabled={isSavingEntry}
+                  value={nutrients[field.key]}
+                  placeholder="Not Available"
+                  onChange={(e) => {
+                    setLocalError(null);
+                    resetIdempotency();
+                    setNutrients((prev) => ({ ...prev, [field.key]: e.target.value }));
+                  }}
+                  className="bv-number-input mt-1 w-full border border-[#202420]/20 bg-[#F5F3ED] px-2.5 py-1.5 tabular-nums text-xs text-[#202420] placeholder:text-[10px] placeholder:text-[#7E827D] focus:border-[#202420] focus:outline-none"
+                />
+              </div>
+            ))}
+  </div>
+              </details>
         </div>
 
         {(localError || saveError) && (
