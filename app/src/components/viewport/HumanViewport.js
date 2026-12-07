@@ -109,18 +109,20 @@ export function HumanViewport({ onInteractionChange }) {
       analysis?.organList ||
       ORGANS_CATALOG.map((item) => ({
         ...item,
-        status: 'normal',
-        impact_score: 0,
+        status: null,
+        impact_score: null,
         animation: 'idle',
       })),
     [analysis]
   );
 
   const activeImpact = selectedOrgan
-    ? getImpactMeta(selectedOrgan.status)
+    ? selectedOrgan.status
+      ? getImpactMeta(selectedOrgan.status)
+      : { shortLabel: 'Awaiting Analysis', hex: COLORS.inkMuted }
     : analysis
       ? getImpactMeta(analysis.overallCategory)
-      : getImpactMeta('normal');
+      : { shortLabel: 'Awaiting Analysis', hex: COLORS.inkMuted };
 
   const handleSceneInspected = useCallback(({ inspection, organBounds }) => {
     setSceneMeta({ inspection, organBounds });
@@ -521,7 +523,9 @@ export function HumanViewport({ onInteractionChange }) {
 
           {organList.map((organ) => {
             const active = organ.id === selectedOrganId;
-            const impactColor = getImpactMeta(organ.status).hex;
+            const impactColor = organ.status
+              ? getImpactMeta(organ.status).hex
+              : COLORS.inkFaint;
             return (
               <Pressable
                 key={organ.id}

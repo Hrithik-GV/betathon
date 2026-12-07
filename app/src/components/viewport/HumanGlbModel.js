@@ -193,11 +193,11 @@ export function HumanGlbModel({
       const isSelected = selectedOrganId === organId;
       const hasAnySelection = Boolean(selectedOrganId);
 
-      const impactHex = getImpactMeta(organ.status).hex;
+      const impactHex = organ.status ? getImpactMeta(organ.status).hex : '#D8D4CA';
       impactScratch.current.set(impactHex);
 
       let pulseBoost = 0;
-      if (visualizationMode === 'impact') {
+      if (visualizationMode === 'impact' && organ.status) {
         if (organ.animation === 'intense_pulse') {
           pulseBoost = (Math.sin(t * 3.4) * 0.5 + 0.5) * 0.14;
         } else if (organ.animation === 'pulse') {
@@ -205,11 +205,11 @@ export function HumanGlbModel({
         }
       }
 
-      // Skip unnecessary material updates when completely idle in anatomical mode
+      // Skip unnecessary material updates when awaiting analysis or idle in anatomical mode
       if (
         !modeChanged &&
         !selectionChanged &&
-        visualizationMode === 'anatomical' &&
+        (!organ.status || visualizationMode === 'anatomical') &&
         !hasAnySelection &&
         pulseBoost === 0
       ) {
@@ -220,7 +220,7 @@ export function HumanGlbModel({
       for (const mat of materials) {
         const origColor = mat.userData?.originalColor;
         if (mat.color && origColor) {
-          if (visualizationMode === 'impact') {
+          if (visualizationMode === 'impact' && organ.status) {
             scratchColor.current.copy(origColor).lerp(impactScratch.current, 0.78);
           } else {
             scratchColor.current.copy(origColor);

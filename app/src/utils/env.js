@@ -4,14 +4,16 @@ import { Platform } from 'react-native';
 const DEFAULT_BACKEND_PORT = 8000;
 
 /**
- * Resolves the FastAPI backend base URL for Expo across platforms:
- * 1. Explicit EXPO_PUBLIC_API_BASE_URL from app/.env
- * 2. Expo dev server LAN host IP when running on a physical device
- * 3. Android emulator host loopback (10.0.2.2)
- * 4. iOS Simulator / Web localhost fallback
+ * Resolves the FastAPI backend base URL for Expo across environments:
+ * 1. Explicit EXPO_PUBLIC_API_URL from app/.env (local LAN IP or deployed HTTPS URL)
+ * 2. Backwards-compatible fallback to EXPO_PUBLIC_API_BASE_URL if defined
+ * 3. Expo dev server LAN host IP when running on a physical device
+ * 4. Android emulator host loopback (10.0.2.2)
+ * 5. iOS Simulator / Web localhost fallback
  */
 function resolveApiBaseUrl() {
-  const configured = process.env.EXPO_PUBLIC_API_BASE_URL;
+  const configured =
+    process.env.EXPO_PUBLIC_API_URL || process.env.EXPO_PUBLIC_API_BASE_URL;
   if (configured && configured.trim()) {
     return configured.trim().replace(/\/+$/, '');
   }
@@ -38,8 +40,9 @@ function resolveApiBaseUrl() {
 export const ENV = {
   API_BASE_URL: resolveApiBaseUrl(),
   REQUEST_TIMEOUT_MS: 15000,
-  HEALTH_CHECK_TIMEOUT_MS: 1500,
+  HEALTH_CHECK_TIMEOUT_MS: 2000,
   ENDPOINTS: {
+    ROOT: '/',
     HEALTH: '/api/health',
     ANALYZE: '/api/lifestyle/analyze',
   },

@@ -2,7 +2,7 @@ import {
   ALCOHOL_OPTIONS,
   JUNK_FOOD_OPTIONS,
   STRESS_LEVEL_OPTIONS,
-} from './habitPresets';
+} from './habitPresets.js';
 
 export const LIFESTYLE_BOUNDS = {
   sleep_hours: { min: 0, max: 24, isInteger: false, label: 'Sleep duration', unit: 'hrs' },

@@ -157,10 +157,7 @@ export function LifestyleProvider({ children }) {
       setBackendConnected(healthy);
 
       if (healthy) {
-        const ok = await executeBackendAnalysis(DEFAULT_LIFESTYLE_INPUTS, { force: true });
-        if (!ok && mounted) {
-          await executeDemoAnalysis(DEFAULT_LIFESTYLE_INPUTS, { immediate: true });
-        }
+        await executeBackendAnalysis(DEFAULT_LIFESTYLE_INPUTS, { force: true });
       } else {
         await executeDemoAnalysis(DEFAULT_LIFESTYLE_INPUTS, { immediate: true });
       }

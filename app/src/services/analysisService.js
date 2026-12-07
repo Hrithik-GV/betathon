@@ -7,6 +7,17 @@ import { formatAnalysisForDisplay } from '../utils/organModel';
 import { apiClient, normalizeApiError } from './apiClient';
 
 /**
+ * Probes the FastAPI root endpoint: GET /.
+ */
+export async function fetchBackendRootInfo(signal) {
+  const response = await apiClient.get(ENV.ENDPOINTS.ROOT, {
+    timeout: ENV.HEALTH_CHECK_TIMEOUT_MS,
+    signal,
+  });
+  return response.data;
+}
+
+/**
  * Probes the FastAPI health endpoint: GET /api/health.
  */
 export async function checkBackendHealth(signal) {

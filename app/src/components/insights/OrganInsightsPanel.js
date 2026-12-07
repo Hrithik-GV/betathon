@@ -12,11 +12,14 @@ export function OrganInsightsPanel({ onFocusOrgan }) {
     analysis,
     dataMode,
     isAnalyzing,
+    analysisError,
     selectedOrgan,
     selectedOrganId,
     setSelectedOrganId,
     clearSelectedOrgan,
     setCameraView,
+    retryBackendAnalysis,
+    switchToDemoMode,
   } = useLifestyle();
 
   const sourceBanner =
@@ -92,7 +95,28 @@ export function OrganInsightsPanel({ onFocusOrgan }) {
         ) : null}
       </View>
 
-      {!analysis ? (
+      {!analysis && analysisError ? (
+        <View style={styles.errorState}>
+          <Text style={styles.errorStateTitle}>Analysis Unavailable</Text>
+          <Text style={styles.errorStateMsg}>{analysisError}</Text>
+          <View style={styles.errorActions}>
+            <Pressable
+              disabled={isAnalyzing}
+              onPress={retryBackendAnalysis}
+              style={styles.retryBtn}
+            >
+              <Text style={styles.retryBtnText}>RETRY BACKEND</Text>
+            </Pressable>
+            <Pressable
+              disabled={isAnalyzing}
+              onPress={switchToDemoMode}
+              style={styles.demoBtn}
+            >
+              <Text style={styles.demoBtnText}>USE DEMO MODE</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : !analysis ? (
         <View style={styles.loadingState}>
           <SpinningIcon active>
             <Loader2 size={14} color={COLORS.inkMuted} />
@@ -356,6 +380,52 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.sansRegular,
     fontSize: 12,
     color: COLORS.inkMuted,
+  },
+  errorState: {
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.xl,
+    gap: 8,
+  },
+  errorStateTitle: {
+    fontFamily: FONTS.serifMedium,
+    fontSize: 17,
+    color: COLORS.ink,
+  },
+  errorStateMsg: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 12,
+    lineHeight: 18,
+    color: COLORS.rust,
+  },
+  errorActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 4,
+  },
+  retryBtn: {
+    borderWidth: 1,
+    borderColor: COLORS.rust,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  retryBtnText: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 10,
+    letterSpacing: 0.8,
+    color: COLORS.rust,
+  },
+  demoBtn: {
+    borderWidth: 1,
+    borderColor: COLORS.ruleStrong,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  demoBtnText: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 10,
+    letterSpacing: 0.8,
+    color: COLORS.ink,
   },
   indexGrid: {
     flexDirection: 'row',
