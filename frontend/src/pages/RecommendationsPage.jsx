@@ -92,6 +92,26 @@ export function RecommendationsPage() {
             </div>
           ))}
         </div>
+
+        {analysis?.nutrition_assessment && (
+          <div className="border-t border-[#202420]/12 bg-[#E7E5DF]/35 px-5 py-2.5 text-[11px] text-[#595E59]">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[#202420]">
+              Nutrition Simulation Status: {analysis.nutrition_assessment.status.replace('_', ' ')}
+            </span>
+            {analysis.nutrition_summary && (
+              <span>
+                {' '}
+                ·{' '}
+                {analysis.nutrition_summary.contains_estimates
+                  ? 'Contains AI-estimated meal items'
+                  : 'Label-derived / manual verified entries only'}
+              </span>
+            )}
+            {analysis.nutrition_assessment.warnings?.length > 0 && (
+              <span> · {analysis.nutrition_assessment.warnings.join(' ')}</span>
+            )}
+          </div>
+        )}
       </section>
 
       {analysis ? (

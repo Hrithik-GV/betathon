@@ -279,6 +279,65 @@ export function NutritionPage() {
         onUpdateEntry={updateEntry}
         onRemoveEntry={removeEntry}
       />
+
+      {/* Educational Nutrient & Body-System Context */}
+      <section
+        aria-label="Educational Physiological Nutrient Reference"
+        className="border border-[#202420]/15 bg-[#F5F3ED]"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#202420]/15 px-5 py-3">
+          <div>
+            <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#595E59]">
+              Physiological Educational Guide
+            </div>
+            <h2 className="mt-0.5 font-serif text-xl font-normal text-[#202420]">
+              How Daily Nutrients Relate to Body Systems
+            </h2>
+          </div>
+          <span className="text-[11px] text-[#595E59]">
+            Educational context only · Whole-day intake
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 divide-y divide-[#202420]/12 sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+          <div className="p-4">
+            <div className="font-mono text-[9px] uppercase tracking-wider text-[#48634D]">
+              Digestion
+            </div>
+            <p className="mt-1.5 text-xs leading-relaxed text-[#202420]/85">
+              Dietary fibre from whole grains, vegetables, and legumes supports digestive motility alongside regular water intake.
+            </p>
+          </div>
+          <div className="p-4">
+            <div className="font-mono text-[9px] uppercase tracking-wider text-[#48634D]">
+              Muscular Recovery
+            </div>
+            <p className="mt-1.5 text-xs leading-relaxed text-[#202420]/85">
+              Dietary protein supplies amino acids used in everyday tissue maintenance and recovery alongside movement and restful sleep.
+            </p>
+          </div>
+          <div className="p-4">
+            <div className="font-mono text-[9px] uppercase tracking-wider text-[#48634D]">
+              Energy Availability
+            </div>
+            <p className="mt-1.5 text-xs leading-relaxed text-[#202420]/85">
+              Total energy (kcal), carbohydrates, and fats fuel everyday metabolic demand; moderation helps balance daily activity.
+            </p>
+          </div>
+          <div className="p-4">
+            <div className="font-mono text-[9px] uppercase tracking-wider text-[#48634D]">
+              Cardiovascular Functioning
+            </div>
+            <p className="mt-1.5 text-xs leading-relaxed text-[#202420]/85">
+              Daily sodium, saturated fat, and added sugar intakes relate to fluid balance and routine cardiovascular visualization rules.
+            </p>
+          </div>
+        </div>
+
+        <div className="border-t border-[#202420]/12 bg-[#E7E5DF]/40 px-5 py-2.5 text-[11px] text-[#595E59]">
+          A single meal does not determine organ health, nutritional deficiencies, or medical conditions. Completed multi-entry daily logs inform the backend simulation states shown on the 3D Human Twin.
+        </div>
+      </section>
     </div>
   );
 }

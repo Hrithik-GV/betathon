@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowLeft, Focus, Loader2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useLifestyle } from '../../hooks/useLifestyle';
 import { getImpactMeta, IMPACT_CATEGORIES_LIST } from '../../utilities/formatters';
 
@@ -198,6 +199,64 @@ export function OrganInsightsPanel() {
                       total={analysis.organList.length}
                     />
                   </div>
+                </div>
+
+                {/* Confirmed Nutrition Integration Snapshot */}
+                <div className="border-b border-[#202420]/15 bg-[#E7E5DF]/30 px-4 py-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]">
+                      Nutrition Input Status
+                    </span>
+                    <Link
+                      to="/nutrition"
+                      className="text-[10px] font-medium text-[#48634D] hover:underline"
+                    >
+                      Open Nutrition →
+                    </Link>
+                  </div>
+                  {dataMode === 'backend' && analysis.nutrition_summary ? (
+                    <div className="mt-1.5 space-y-1 text-[11px] text-[#202420]">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
+                        <span className="font-semibold">
+                          {analysis.nutrition_summary.calories_kcal ?? 'N/A'} kcal
+                        </span>
+                        <span className="text-[#202420]/25">·</span>
+                        <span>P {analysis.nutrition_summary.protein_g ?? 'N/A'}g</span>
+                        <span>C {analysis.nutrition_summary.carbohydrates_g ?? 'N/A'}g</span>
+                        <span>F {analysis.nutrition_summary.fat_g ?? 'N/A'}g</span>
+                        <span>Na {analysis.nutrition_summary.sodium_mg ?? 'N/A'}mg</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 font-mono text-[9px] uppercase tracking-wider text-[#595E59]">
+                        <span>
+                          {analysis.nutrition_summary.day_complete
+                            ? 'Day Complete'
+                            : 'Partial Day Log'}
+                        </span>
+                        <span>·</span>
+                        <span
+                          className={
+                            analysis.nutrition_summary.contains_estimates
+                              ? 'text-[#9A6E1F]'
+                              : 'text-[#48634D]'
+                          }
+                        >
+                          {analysis.nutrition_summary.contains_estimates
+                            ? 'Includes AI Meal Estimates'
+                            : 'Label / Manual Verified'}
+                        </span>
+                      </div>
+                      {analysis.nutrition_assessment?.warnings?.length > 0 && (
+                        <p className="text-[10px] text-[#595E59]">
+                          {analysis.nutrition_assessment.warnings[0]}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="mt-1 text-[11px] leading-snug text-[#595E59]">
+                      {analysis.nutrition_assessment?.warnings?.[0] ||
+                        'No confirmed nutrition entries logged for the active date. Non-nutrition lifestyle rules remain active.'}
+                    </p>
+                  )}
                 </div>
 
                 <div className="px-4 py-3">

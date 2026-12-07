@@ -6,7 +6,7 @@ const GENERAL_RECOMMENDATIONS = [
   'Maintain a consistent sleep schedule with 7 to 9 hours of rest.',
   'Drink water regularly throughout the day to stay hydrated.',
   'Include at least 30 minutes of moderate physical activity most days.',
-  'Choose balanced meals with whole foods, fruits, and vegetables.',
+  'Log confirmed meals and packaged labels in Nutrition to integrate daily dietary context on the backend.',
   'Take short breaks from screens and practice daily stress-relief habits.',
 ];
 
@@ -26,13 +26,13 @@ function classifyStatus(score) {
 }
 
 /**
- * Explicitly labeled Demo Mode service used ONLY when the FastAPI backend
- * is unavailable. Mirrors backend/services/health_engine.py so the schema matches
- * identically without disguising demo results as real AI responses.
+ * Explicitly labeled offline Demo Mode service used ONLY when the FastAPI backend
+ * is unavailable. Evaluates non-nutrition lifestyle sliders without fabricating
+ * independent nutritional predictions.
  */
 export async function runMockLifestyleAnalysis(
   habits,
-  { derivedDietTier = 'low', signal, immediate = false } = {}
+  { signal, immediate = false } = {}
 ) {
   if (!immediate) {
     await new Promise((resolve, reject) => {
@@ -110,21 +110,6 @@ export async function runMockLifestyleAnalysis(
       'Below-target daily physical activity',
       'Include at least 30 minutes of moderate physical activity most days.',
       { heart: 15 }
-    );
-  }
-
-  const dietTier = derivedDietTier || habits.junk_food_frequency || 'low';
-  if (dietTier === 'high') {
-    pushRule(
-      'Elevated sugar/sodium nutritional load',
-      'Balance daily meals with fibre-rich whole foods and lower added sugar or sodium.',
-      { heart: 25, stomach: 35, liver: 30 }
-    );
-  } else if (dietTier === 'moderate') {
-    pushRule(
-      'Moderate sugar/sodium nutritional load',
-      'Balance daily meals with fibre-rich whole foods and lower added sugar or sodium.',
-      { heart: 10, stomach: 15, liver: 10 }
     );
   }
 
@@ -216,10 +201,10 @@ export async function runMockLifestyleAnalysis(
 
   const summary =
     overallScore >= 85
-      ? 'Demo mode: your self-reported habits look well balanced overall, with few or no lifestyle rules triggered.'
+      ? 'Offline demo mode: self-reported habits look balanced overall. Connect the FastAPI backend to evaluate confirmed nutrition data.'
       : overallScore >= 60
-        ? 'Demo mode: your lifestyle shows a mix of supportive habits and a few areas where small adjustments could help.'
-        : 'Demo mode: several everyday habits triggered educational visualization alerts, highlighting opportunities to build steadier routines.';
+        ? 'Offline demo mode: mixed lifestyle habits with areas for adjustment. Connect the FastAPI backend for live nutrition simulation.'
+        : 'Offline demo mode: several lifestyle visualization rules triggered. Connect the FastAPI backend for full AI and nutrition analysis.';
 
   const motivationalMessage =
     overallScore >= 85
@@ -240,6 +225,12 @@ export async function runMockLifestyleAnalysis(
 
   return {
     ...formatAnalysisForDisplay(rawDemoPayload, { isDemo: true }),
+    nutrition_summary: null,
+    nutrition_assessment: {
+      status: 'unavailable',
+      triggered_rules: [],
+      warnings: ['Backend offline: nutritional simulation requires connection to FastAPI.'],
+    },
     analyzedAt: new Date().toISOString(),
   };
 }

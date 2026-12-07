@@ -42,8 +42,19 @@ export function NutritionSummaryGrid({
           Daily Intake Summary · {selectedDate}
         </span>
         <div className="flex flex-wrap items-center gap-3 font-mono text-[10px] uppercase tracking-wider text-[#7E827D]">
-          {dailySummary?.containsEstimates && (
-            <span className="text-[#9A6E1F]">Contains AI Estimates</span>
+          {entryCount > 0 && (
+            <>
+              {(dailySummary?.estimatedEntryCount || 0) > 0 && (
+                <span className="text-[#9A6E1F]">
+                  {dailySummary.estimatedEntryCount} AI-Estimated
+                </span>
+              )}
+              {(dailySummary?.labelDerivedEntryCount || 0) > 0 && (
+                <span className="text-[#48634D]">
+                  {dailySummary.labelDerivedEntryCount} Label-Derived
+                </span>
+              )}
+            </>
           )}
           <span>
             {entryCount === 0

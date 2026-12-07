@@ -12,17 +12,8 @@ import {
   validateLifestyleInputs,
 } from '../utilities/lifestyleValidation';
 
-function deriveOfflineDemoDietTier(totals, entryCount) {
-  if (!entryCount || entryCount === 0) return 'low';
-  const sugar = totals.sugar_g ?? 0;
-  const sodium = totals.sodium_mg ?? 0;
-  if (sugar > 60 || sodium > 2400) return 'high';
-  if (sugar > 36 || sodium > 1700) return 'moderate';
-  return 'low';
-}
-
 export function LifestyleProvider({ children }) {
-  const { selectedDate, entries, totals, nutritionRevision } = useNutrition();
+  const { selectedDate, nutritionRevision } = useNutrition();
   const [habits, setHabits] = useState(DEFAULT_LIFESTYLE_INPUTS);
   const [draftNumbers, setDraftNumbers] = useState({});
   const [activePresetId, setActivePresetId] = useState('baseline');
@@ -42,26 +33,12 @@ export function LifestyleProvider({ children }) {
   const activeControllerRef = useRef(null);
   const isAnalyzingRef = useRef(false);
   const lastSubmittedSignatureRef = useRef(null);
-  const mountedRef = useRef(false);
-
-  const offlineDemoDietTier = useMemo(
-    () => deriveOfflineDemoDietTier(totals, entries.length),
-    [totals, entries.length]
-  );
+  const lastSyncedNutritionRef = useRef({ date: selectedDate, revision: nutritionRevision });
 
   const validation = useMemo(
     () => validateLifestyleInputs(habits, draftNumbers),
     [habits, draftNumbers]
   );
-
-  // Mark simulation as needing re-analysis whenever food entries or nutrition date change
-  useEffect(() => {
-    if (!mountedRef.current) {
-      mountedRef.current = true;
-      return;
-    }
-    setHasPendingChanges(true);
-  }, [selectedDate, nutritionRevision]);
 
   const executeDemoAnalysis = useCallback(
     async (targetHabits, { immediate = false } = {}) => {
@@ -78,7 +55,6 @@ export function LifestyleProvider({ children }) {
 
       try {
         const demoResult = await runMockLifestyleAnalysis(targetHabits, {
-          derivedDietTier: offlineDemoDietTier,
           signal: controller.signal,
           immediate,
         });
@@ -104,7 +80,7 @@ export function LifestyleProvider({ children }) {
         }
       }
     },
-    [offlineDemoDietTier]
+    []
   );
 
   const executeBackendAnalysis = useCallback(
@@ -211,6 +187,29 @@ export function LifestyleProvider({ children }) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Automatically re-run digital twin simulation when confirmed nutrition changes or log date switches
+  useEffect(() => {
+    const prev = lastSyncedNutritionRef.current;
+    if (prev.date === selectedDate && prev.revision === nutritionRevision) {
+      return;
+    }
+    lastSyncedNutritionRef.current = { date: selectedDate, revision: nutritionRevision };
+
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      if (backendConnected && validation.isValid) {
+        executeBackendAnalysis(habits, { force: true });
+      } else {
+        setHasPendingChanges(true);
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [backendConnected, executeBackendAnalysis, habits, nutritionRevision, selectedDate, validation.isValid]);
 
   const probeBackend = useCallback(async () => {
     const healthy = await checkBackendHealth();
