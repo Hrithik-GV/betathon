@@ -1,0 +1,91 @@
+import { RefreshCw, RotateCcw } from 'lucide-react';
+import { useSimulation } from '../../hooks/useSimulation';
+import { getStatusMeta } from '../../utilities/formatters';
+
+export function Header() {
+  const {
+    analysis,
+    analysisSource,
+    backendConnected,
+    isSyncingBackend,
+    resetHabits,
+    probeBackend,
+  } = useSimulation();
+
+  const systemicMeta = getStatusMeta(analysis.systemicStatus);
+
+  return (
+    <header className="border-b border-[#202420]/15 bg-[#F5F3ED]">
+      <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
+        {/* Wordmark & Editorial Subtitle */}
+        <div className="flex items-baseline gap-3 sm:gap-4">
+          <a
+            href="#top"
+            className="font-serif text-2xl font-medium tracking-[-0.025em] text-[#202420] sm:text-[26px]"
+          >
+            BODYVERSE
+          </a>
+          <span className="hidden h-3.5 w-px bg-[#202420]/20 sm:inline-block" aria-hidden="true" />
+          <span className="hidden text-[10px] font-semibold uppercase tracking-[0.18em] text-[#595E59] sm:inline">
+            Somatic Habit Atlas · Specimen Study
+          </span>
+        </div>
+
+        {/* Telemetry Readout & Actions */}
+        <div className="flex flex-wrap items-center gap-4 sm:gap-6">
+          {/* Systemic Index */}
+          <div className="flex items-center gap-2.5 text-xs">
+            <span
+              className="inline-block h-2 w-2"
+              style={{ backgroundColor: systemicMeta.hex }}
+              aria-hidden="true"
+            />
+            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]">
+              Systemic Index
+            </span>
+            <span className="tabular-nums font-semibold text-[#202420]">
+              {analysis.systemicScore}
+              <span className="font-normal text-[#7E827D]">/100</span>
+            </span>
+          </div>
+
+          <span className="hidden h-4 w-px bg-[#202420]/15 md:inline-block" aria-hidden="true" />
+
+          {/* Backend / Local Engine Indicator */}
+          <button
+            type="button"
+            onClick={probeBackend}
+            className="hidden items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59] transition-colors hover:text-[#202420] md:inline-flex"
+            title="Check FastAPI backend connection"
+          >
+            <span
+              className={`inline-block h-1.5 w-1.5 ${
+                backendConnected && analysisSource === 'fastapi-ai'
+                  ? 'bg-[#48634D]'
+                  : 'bg-[#7E827D]'
+              }`}
+            />
+            <span>
+              {isSyncingBackend
+                ? 'Syncing AI…'
+                : analysisSource === 'fastapi-ai'
+                  ? 'FastAPI AI'
+                  : 'Local Model'}
+            </span>
+            <RefreshCw className={`h-2.5 w-2.5 ${isSyncingBackend ? 'animate-spin' : ''}`} />
+          </button>
+
+          {/* Reset Action */}
+          <button
+            type="button"
+            onClick={resetHabits}
+            className="inline-flex items-center gap-1.5 border border-[#202420]/20 bg-[#F5F3ED] px-3 py-1.5 text-[11px] font-medium text-[#202420] transition-colors hover:border-[#202420] hover:bg-[#E7E5DF]"
+          >
+            <RotateCcw className="h-3 w-3" />
+            <span>Reset Baseline</span>
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+}

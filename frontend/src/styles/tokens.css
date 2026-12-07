@@ -1,0 +1,18 @@
+:root {
+  /* Core Editorial Palette */
+  --bv-ivory: #F5F3ED;
+  --bv-stone: #E7E5DF;
+  --bv-stone-deep: #DDDAD2;
+  --bv-ink: #202420;
+  --bv-ink-muted: #595E59;
+  --bv-ink-faint: #7E827D;
+
+  /* Scientific Accents */
+  --bv-forest: #48634D;
+  --bv-ochre: #8A6D3B;
+  --bv-rust: #B84F38;
+
+  /* Structural Rules */
+  --bv-rule: rgba(32, 36, 32, 0.14);
+  --bv-rule-strong: rgba(32, 36, 32, 0.28);
+}

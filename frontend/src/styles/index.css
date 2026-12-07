@@ -1,0 +1,103 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+@theme {
+  --font-sans: "Manrope", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-serif: "Newsreader", ui-serif, Georgia, Cambria, "Times New Roman", serif;
+}
+
+@layer base {
+  html {
+    background-color: var(--bv-ivory);
+    color: var(--bv-ink);
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--bv-ivory);
+    color: var(--bv-ink);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Swiss Drafting Range Slider */
+input[type="range"].bv-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 20px;
+  background: transparent;
+  cursor: pointer;
+  margin: 0;
+}
+
+input[type="range"].bv-slider:focus {
+  outline: none;
+}
+
+input[type="range"].bv-slider::-webkit-slider-runnable-track {
+  height: 1px;
+  background: var(--bv-rule-strong);
+}
+
+input[type="range"].bv-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 14px;
+  width: 8px;
+  margin-top: -6.5px;
+  background: var(--bv-ink);
+  border: 1px solid var(--bv-ivory);
+  border-radius: 1px;
+  transition: transform 150ms ease, background-color 150ms ease;
+}
+
+input[type="range"].bv-slider:hover::-webkit-slider-thumb,
+input[type="range"].bv-slider:focus-visible::-webkit-slider-thumb {
+  background: var(--bv-forest);
+  transform: scaleY(1.15);
+}
+
+input[type="range"].bv-slider::-moz-range-track {
+  height: 1px;
+  background: var(--bv-rule-strong);
+}
+
+input[type="range"].bv-slider::-moz-range-thumb {
+  height: 14px;
+  width: 8px;
+  background: var(--bv-ink);
+  border: 1px solid var(--bv-ivory);
+  border-radius: 1px;
+  transition: transform 150ms ease, background-color 150ms ease;
+}
+
+/* Subtle Architectural Grid Pattern for Specimen Viewport */
+.bv-specimen-grid {
+  background-color: var(--bv-stone);
+  background-image:
+    linear-gradient(to right, rgba(32, 36, 32, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(32, 36, 32, 0.045) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* Restrained scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bv-ivory);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(32, 36, 32, 0.2);
+}
