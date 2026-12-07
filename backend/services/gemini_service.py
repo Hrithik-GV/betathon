@@ -170,13 +170,23 @@ def _build_prompt(
         for organ, impact in engine_result.organs.items()
     }
     payload = {
-        "self_reported_habits": lifestyle_input.model_dump(),
+        "self_reported_habits": lifestyle_input.model_dump(mode="json"),
         "overall_lifestyle_score": engine_result.overall_score,
         "triggered_factors": engine_result.triggered_factors,
         "rule_based_recommendations": [
             rec.recommendation for rec in engine_result.recommendations
         ],
         "organ_visualizations": organ_summary,
+        "nutrition_assessment": (
+            engine_result.nutrition_assessment.model_dump(mode="json")
+            if engine_result.nutrition_assessment
+            else None
+        ),
+        "nutrition_summary": (
+            engine_result.nutrition_summary.model_dump(mode="json")
+            if engine_result.nutrition_summary
+            else None
+        ),
     }
     return (
         "Generate an educational, beginner-friendly explanation for this BODYVERSE "
@@ -196,7 +206,7 @@ def _call_gemini_api(
     """Call the official Google Gen AI SDK and validate structured JSON output."""
     client = genai.Client(
         api_key=api_key,
-        http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_MS),
+        http_options=types.HttpOptions(timeout=_get_gemini_timeout_ms()),
     )
     response = client.models.generate_content(
         model=model_name,
