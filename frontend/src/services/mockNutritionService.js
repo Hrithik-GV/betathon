@@ -1,3 +1,5 @@
+import { computeMockPackagedPortion } from '../utilities/nutritionModel.js';
+
 /**
  * Development-only mock nutrition scanning & sample log service.
  * All records are explicitly tagged `isMockData: true` so they are never
@@ -8,6 +10,9 @@ const MOCK_SCAN_LATENCY_MS = 450;
 
 export const ESTIMATION_NOTICE =
   'Meal photograph nutrition figures are approximations only and depend on actual portion sizes, ingredients, and preparation methods. Review and edit any item before logging.';
+
+export const LABEL_VERIFICATION_NOTICE =
+  'Optical extraction from printed packaging can misread small digits or omit optional rows. Verify all printed values—missing fields remain Not Available until entered.';
 
 export const MOCK_MEAL_SCAN_PRESETS = [
   {
@@ -129,48 +134,70 @@ export const MOCK_MEAL_SCAN_PRESETS = [
   },
 ];
 
-export const MOCK_PACKAGED_FOOD_PRESETS = [
+/**
+ * Mock printed backside nutrition labels using realistic `null` values
+ * for nutrients omitted or unreadable on packaging.
+ */
+export const MOCK_PACKAGED_LABEL_PRESETS = [
   {
-    id: 'mock-pkg-yogurt',
-    barcode: '8901000001012',
-    name: 'Unsweetened Strained Yogurt',
-    servingLabel: '1 tub (170 g)',
-    suggestedMeal: 'snacks',
-    calories: 130,
-    protein_g: 17.0,
-    carbs_g: 6.5,
-    fats_g: 3.5,
-    fibre_g: 0,
-    sugar_g: 5.0,
-    sodium_mg: 65,
+    id: 'mock-label-granola',
+    product_name: 'Whole-Grain Oat & Almond Granola',
+    reference_basis: 'per_100g',
+    serving_size_value: 45,
+    serving_size_unit: 'g',
+    serving_size_text: '45 g (1/2 cup)',
+    net_weight_text: '450 g',
+    suggestedMeal: 'breakfast',
+    calories: 432,
+    protein_g: 11.2,
+    carbs_g: 61.5,
+    fats_g: 15.8,
+    saturated_fat_g: 2.4,
+    trans_fat_g: 0,
+    sugar_g: 14.2,
+    added_sugar_g: 11.0,
+    fibre_g: 8.6,
+    sodium_mg: 185,
   },
   {
-    id: 'mock-pkg-crisps',
-    barcode: '8901000002040',
-    name: 'Kettle-Cooked Salted Potato Crisps',
-    servingLabel: '1 pack (45 g)',
+    id: 'mock-label-drink',
+    product_name: 'Sparkling Botanical Citrus Drink',
+    reference_basis: 'per_100ml',
+    serving_size_value: 250,
+    serving_size_unit: 'ml',
+    serving_size_text: '250 ml (1 can)',
+    net_weight_text: '250 ml',
     suggestedMeal: 'snacks',
-    calories: 240,
-    protein_g: 3.0,
-    carbs_g: 24.0,
-    fats_g: 14.5,
-    fibre_g: 2.0,
-    sugar_g: 1.0,
-    sodium_mg: 310,
+    calories: 38,
+    protein_g: 0,
+    carbs_g: 9.2,
+    fats_g: 0,
+    saturated_fat_g: null,
+    trans_fat_g: null,
+    sugar_g: 8.8,
+    added_sugar_g: 8.5,
+    fibre_g: null,
+    sodium_mg: 18,
   },
   {
-    id: 'mock-pkg-bar',
-    barcode: '8901000003092',
-    name: 'Roasted Nut & Honey Oat Bar',
-    servingLabel: '1 bar (40 g)',
+    id: 'mock-label-bar',
+    product_name: 'Roasted Peanut & Dark Cocoa Bar',
+    reference_basis: 'per_serving',
+    serving_size_value: 40,
+    serving_size_unit: 'g',
+    serving_size_text: '1 bar (40 g)',
+    net_weight_text: '160 g (4 bars)',
     suggestedMeal: 'snacks',
-    calories: 190,
-    protein_g: 5.5,
-    carbs_g: 22.0,
-    fats_g: 9.0,
-    fibre_g: 3.2,
-    sugar_g: 9.5,
-    sodium_mg: 125,
+    calories: 196,
+    protein_g: 7.4,
+    carbs_g: 17.8,
+    fats_g: 10.6,
+    saturated_fat_g: 3.1,
+    trans_fat_g: null,
+    sugar_g: 6.4,
+    added_sugar_g: null,
+    fibre_g: 3.8,
+    sodium_mg: 92,
   },
 ];
 
@@ -194,12 +221,21 @@ export const MOCK_SAMPLE_DAY_LOG = [
     servings: 1,
   },
   {
-    ...MOCK_PACKAGED_FOOD_PRESETS[0],
+    id: 'demo-pkg-yogurt',
+    name: 'Unsweetened Strained Yogurt',
+    servingLabel: '170 g',
     entryId: 'demo-entry-3',
     mealCategory: 'snacks',
     sourceType: 'packaged_scan',
     isMockData: true,
     servings: 1,
+    calories: 130,
+    protein_g: 17.0,
+    carbs_g: 6.5,
+    fats_g: 3.5,
+    fibre_g: null,
+    sugar_g: 5.0,
+    sodium_mg: 65,
   },
 ];
 
@@ -224,10 +260,6 @@ function waitWithSignal(ms, signal) {
   });
 }
 
-/**
- * Simulates multi-item AI meal photo analysis using clearly labeled mock data
- * until Member 2 exposes the FastAPI meal-analysis endpoint.
- */
 export async function simulateMockMealScan({ presetId, fileName, signal } = {}) {
   await waitWithSignal(MOCK_SCAN_LATENCY_MS, signal);
 
@@ -249,29 +281,26 @@ export async function simulateMockMealScan({ presetId, fileName, signal } = {}) 
   };
 }
 
-/**
- * Simulates a Packaged Food barcode/label scan using clearly labeled mock data.
- */
-export async function simulateMockPackagedScan({ presetId, barcode, fileName, signal } = {}) {
+export async function simulateMockPackagedLabelScan({ presetId, fileName, signal } = {}) {
   await waitWithSignal(MOCK_SCAN_LATENCY_MS, signal);
 
-  const byBarcode = barcode
-    ? MOCK_PACKAGED_FOOD_PRESETS.find((item) => item.barcode === barcode.trim())
-    : null;
   const selected =
-    byBarcode ||
-    MOCK_PACKAGED_FOOD_PRESETS.find((item) => item.id === presetId) ||
-    MOCK_PACKAGED_FOOD_PRESETS[0];
+    MOCK_PACKAGED_LABEL_PRESETS.find((item) => item.id === presetId) ||
+    MOCK_PACKAGED_LABEL_PRESETS[0];
 
   return {
-    ...selected,
-    barcode: barcode?.trim() || selected.barcode,
     sourceType: 'packaged_scan',
-    scanLabel: fileName
-      ? `Mock label for "${fileName}"`
-      : barcode?.trim()
-        ? `Mock lookup for barcode ${barcode.trim()}`
-        : 'Mock Packaged Food Sample',
     isMockData: true,
+    ai_source: 'mock_development',
+    scanLabel: fileName
+      ? `Mock label extraction for "${fileName}"`
+      : `Mock label: ${selected.product_name}`,
+    verificationNotice: LABEL_VERIFICATION_NOTICE,
+    labelData: { ...selected },
   };
+}
+
+export async function simulateMockPackagedPortion({ label, quantity, unit, signal } = {}) {
+  await waitWithSignal(120, signal);
+  return computeMockPackagedPortion(label, quantity, unit);
 }

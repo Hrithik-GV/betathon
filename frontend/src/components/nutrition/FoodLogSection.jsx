@@ -91,8 +91,17 @@ export function FoodLogSection({ entriesByMeal, onRemoveEntry }) {
                               {(item.fats_g * s).toFixed(1)}
                             </td>
                             <td className="px-3 py-2.5 tabular-nums text-[#595E59]">
-                              {(item.fibre_g * s).toFixed(1)}g · {(item.sugar_g * s).toFixed(1)}g ·{' '}
-                              {Math.round(item.sodium_mg * s)}mg
+                              {item.fibre_g === null || item.fibre_g === undefined
+                                ? 'Not Available'
+                                : `${(item.fibre_g * s).toFixed(1)}g`}{' '}
+                              ·{' '}
+                              {item.sugar_g === null || item.sugar_g === undefined
+                                ? 'Not Available'
+                                : `${(item.sugar_g * s).toFixed(1)}g`}{' '}
+                              ·{' '}
+                              {item.sodium_mg === null || item.sodium_mg === undefined
+                                ? 'Not Available'
+                                : `${Math.round(item.sodium_mg * s)}mg`}
                             </td>
                             <td className="py-2.5 pl-3 text-right">
                               <button

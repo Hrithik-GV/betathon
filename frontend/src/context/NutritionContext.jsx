@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NutritionContext } from '../hooks/useNutrition';
+import { MOCK_SAMPLE_DAY_LOG } from '../services/mockNutritionService';
 import {
-  MOCK_SAMPLE_DAY_LOG,
-  simulateMockPackagedScan,
-} from '../services/mockNutritionService';
-import { analyzeMealPhotograph } from '../services/nutritionService';
+  analyzeMealPhotograph,
+  analyzePackagedLabelPhotograph,
+} from '../services/nutritionService';
 import { validateImageFileSync } from '../utilities/imageValidation';
 import {
   computeMacroDistribution,
@@ -110,7 +110,13 @@ export function NutritionProvider({ children }) {
     }
   }, []);
 
-  const runPackagedScan = useCallback(async ({ presetId, barcode, fileName } = {}) => {
+  const runPackagedScan = useCallback(async ({ imageFile, mockPresetId } = {}) => {
+    const fileCheck = validateImageFileSync(imageFile);
+    if (!fileCheck.valid) {
+      setScanError({ code: 'INVALID_IMAGE', message: fileCheck.error });
+      return false;
+    }
+
     const reqId = ++scanSeqRef.current;
     scanControllerRef.current?.abort();
     const controller = new AbortController();
@@ -121,26 +127,28 @@ export function NutritionProvider({ children }) {
     setScanPreview(null);
 
     try {
-      const result = await simulateMockPackagedScan({
-        presetId,
-        barcode,
-        fileName,
+      const result = await analyzePackagedLabelPhotograph(imageFile, {
+        mockPresetId,
         signal: controller.signal,
       });
-      if (reqId === scanSeqRef.current && !controller.signal.aborted) {
-        setScanPreview(result);
+
+      if (reqId !== scanSeqRef.current || controller.signal.aborted) {
+        return false;
       }
+
+      setScanPreview(result);
+      return true;
     } catch (err) {
-      if (
-        err?.name !== 'AbortError' &&
-        reqId === scanSeqRef.current &&
-        !controller.signal.aborted
-      ) {
-        setScanError({
-          code: 'SCAN_ERROR',
-          message: 'Unable to complete packaged food lookup. Please try again.',
-        });
+      if (err?.isAborted || reqId !== scanSeqRef.current || controller.signal.aborted) {
+        return false;
       }
+      setScanError({
+        code: err?.code || 'LABEL_SCAN_ERROR',
+        message:
+          err?.message ||
+          'Unable to extract nutritional information from this label photograph. Please try again.',
+      });
+      return false;
     } finally {
       if (reqId === scanSeqRef.current && !controller.signal.aborted) {
         setIsScanning(false);
@@ -167,23 +175,41 @@ export function NutritionProvider({ children }) {
     setActiveScanMode(null);
   }, []);
 
-  const confirmScanEntry = useCallback(
-    (mealCategory, servings = 1) => {
-      if (!scanPreview) return;
-      const safeServings = Number(servings) > 0 ? Number(servings) : 1;
+  const confirmPackagedEntry = useCallback(
+    ({
+      labelData,
+      consumedQuantity,
+      consumedUnit,
+      calculatedNutrients,
+      mealCategory,
+      isMockData,
+    }) => {
+      if (!labelData || !calculatedNutrients) return;
+
       const newEntry = {
-        ...scanPreview,
         entryId: `entry-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        mealCategory: mealCategory || scanPreview.suggestedMeal || 'snacks',
-        servings: safeServings,
+        name: labelData.product_name,
+        servingLabel: `${consumedQuantity} ${consumedUnit}`,
+        mealCategory: mealCategory || labelData.suggestedMeal || 'snacks',
+        sourceType: 'packaged_scan',
+        isMockData: Boolean(isMockData),
+        servings: 1,
+        calories: calculatedNutrients.calories ?? 0,
+        protein_g: calculatedNutrients.protein_g ?? 0,
+        carbs_g: calculatedNutrients.carbs_g ?? 0,
+        fats_g: calculatedNutrients.fats_g ?? 0,
+        fibre_g: calculatedNutrients.fibre_g,
+        sugar_g: calculatedNutrients.sugar_g,
+        sodium_mg: calculatedNutrients.sodium_mg,
         loggedAt: new Date().toISOString(),
       };
+
       setEntries((prev) => [...prev, newEntry]);
       setScanPreview(null);
       setScanError(null);
       setActiveScanMode(null);
     },
-    [scanPreview]
+    []
   );
 
   const removeEntry = useCallback((entryId) => {
@@ -216,7 +242,7 @@ export function NutritionProvider({ children }) {
       runMealScan,
       runPackagedScan,
       confirmMealItems,
-      confirmScanEntry,
+      confirmPackagedEntry,
       removeEntry,
       clearLog,
       loadSampleMockLog,
@@ -238,7 +264,7 @@ export function NutritionProvider({ children }) {
       runMealScan,
       runPackagedScan,
       confirmMealItems,
-      confirmScanEntry,
+      confirmPackagedEntry,
       removeEntry,
       clearLog,
       loadSampleMockLog,
