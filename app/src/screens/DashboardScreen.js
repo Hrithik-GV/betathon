@@ -1,5 +1,5 @@
 import { ArrowRight } from 'lucide-react-native';
-import { useRef, useState } from 'react';
+import { useCallback, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ScreenLayout } from '../components/layout/ScreenLayout';
 import { HumanViewport } from '../components/viewport/HumanViewport';
@@ -9,19 +9,22 @@ import { getImpactMeta } from '../utils/formatters';
 
 /**
  * Primary 3D Twin / Atlas screen.
- * Keeps the focus on the interactive 3D anatomical twin and provides
- * direct navigation to Habits, System Insights, and Recommendations.
+ * Focuses on the interactive 3D anatomical twin and uses native ScrollView
+ * props to lock scrolling during touch rotation without React re-renders.
  */
 export function DashboardScreen({ navigation }) {
   const scrollRef = useRef(null);
-  const [scrollEnabled, setScrollEnabled] = useState(true);
   const { analysis, selectedOrgan, analysisError } = useLifestyle();
+
+  const handleInteractionChange = useCallback((active) => {
+    scrollRef.current?.setNativeProps({ scrollEnabled: !active });
+  }, []);
 
   const selectedMeta = selectedOrgan ? getImpactMeta(selectedOrgan.status) : null;
 
   return (
-    <ScreenLayout scrollRef={scrollRef} scrollEnabled={scrollEnabled}>
-      <HumanViewport onInteractionChange={(active) => setScrollEnabled(!active)} />
+    <ScreenLayout scrollRef={scrollRef}>
+      <HumanViewport onInteractionChange={handleInteractionChange} />
 
       {/* Focused Context Card & Page Navigation */}
       <View style={styles.summaryCard}>

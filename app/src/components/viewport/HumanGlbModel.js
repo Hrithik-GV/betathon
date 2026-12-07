@@ -42,8 +42,9 @@ function findFirstOrganIntersection(intersections) {
 
 /**
  * Renders the parsed human-body.glb scene inside React Three Fiber Native,
- * normalizing height/grounding, preserving structural layers and Outer_Body_Shell
- * transparency, driving status color & pulse animations, and handling organ taps.
+ * normalizing height/grounding, freezing static transforms for mobile GPU perf,
+ * preserving Outer_Body_Shell transparency, driving status colors & pulses,
+ * and handling tap organ selection.
  */
 export function HumanGlbModel({
   gltf,
@@ -56,8 +57,8 @@ export function HumanGlbModel({
 }) {
   const scratchColor = useRef(new THREE.Color());
   const impactScratch = useRef(new THREE.Color());
-  const lastModeRef = useRef(null);
-  const lastSelectedRef = useRef(undefined);
+  const transitionRemainingRef = useRef(1.2);
+  const prevDepsRef = useRef({ mode: null, selected: undefined, organs: null });
 
   const { normalizedScene, scaleFactor, offset, inspection, organBounds, organMeshes } =
     useMemo(() => {
@@ -79,27 +80,31 @@ export function HumanGlbModel({
       const interactiveMeshes = [];
 
       clone.traverse((child) => {
-        if (!child.isMesh) return;
-
-        if (child.material) {
-          child.material = cloneMaterialPreservingAppearance(child.material);
-        }
-
-        if (OUTER_SHELL_MESH_NAMES.has(child.name)) {
-          if (!Array.isArray(child.material) && child.material) {
-            child.material.depthWrite = false;
+        if (child.isMesh) {
+          if (child.material) {
+            child.material = cloneMaterialPreservingAppearance(child.material);
           }
-          child.raycast = () => null;
+
+          if (OUTER_SHELL_MESH_NAMES.has(child.name)) {
+            if (!Array.isArray(child.material) && child.material) {
+              child.material.depthWrite = false;
+            }
+            child.raycast = () => null;
+          }
+
+          const organId = resolveOrganIdForMesh(child.name, { organsCatalog: organs });
+          child.userData.organId = organId;
+          child.castShadow = false;
+          child.receiveShadow = false;
+
+          if (organId) {
+            interactiveMeshes.push(child);
+          }
         }
 
-        const organId = resolveOrganIdForMesh(child.name, { organsCatalog: organs });
-        child.userData.organId = organId;
-        child.castShadow = !OUTER_SHELL_MESH_NAMES.has(child.name);
-        child.receiveShadow = true;
-
-        if (organId) {
-          interactiveMeshes.push(child);
-        }
+        // Freeze static node transforms to skip per-frame matrix recomputation
+        child.updateMatrix();
+        child.matrixAutoUpdate = false;
       });
 
       const wrapper = new THREE.Group();
@@ -177,13 +182,26 @@ export function HumanGlbModel({
 
   useFrame(({ clock }, rawDelta) => {
     const delta = Math.min(rawDelta, 0.05);
-    const step = Math.min(1, delta * 5.5);
-    const t = clock.getElapsedTime();
+    const prev = prevDepsRef.current;
 
-    const modeChanged = lastModeRef.current !== visualizationMode;
-    const selectionChanged = lastSelectedRef.current !== selectedOrganId;
-    lastModeRef.current = visualizationMode;
-    lastSelectedRef.current = selectedOrganId;
+    if (
+      prev.mode !== visualizationMode ||
+      prev.selected !== selectedOrganId ||
+      prev.organs !== organs
+    ) {
+      prev.mode = visualizationMode;
+      prev.selected = selectedOrganId;
+      prev.organs = organs;
+      transitionRemainingRef.current = 1.1;
+    }
+
+    const isSettling = transitionRemainingRef.current > 0;
+    if (isSettling) {
+      transitionRemainingRef.current = Math.max(0, transitionRemainingRef.current - delta);
+    }
+
+    const step = isSettling ? Math.min(1, delta * 5.5) : 1;
+    const t = clock.getElapsedTime();
 
     for (const mesh of organMeshes) {
       const organId = mesh.userData.organId;
@@ -193,11 +211,8 @@ export function HumanGlbModel({
       const isSelected = selectedOrganId === organId;
       const hasAnySelection = Boolean(selectedOrganId);
 
-      const impactHex = organ.status ? getImpactMeta(organ.status).hex : '#D8D4CA';
-      impactScratch.current.set(impactHex);
-
       let pulseBoost = 0;
-      if (visualizationMode === 'impact' && organ.status) {
+      if (visualizationMode === 'impact' && organ.status && !isSelected) {
         if (organ.animation === 'intense_pulse') {
           pulseBoost = (Math.sin(t * 3.4) * 0.5 + 0.5) * 0.14;
         } else if (organ.animation === 'pulse') {
@@ -205,32 +220,31 @@ export function HumanGlbModel({
         }
       }
 
-      // Skip unnecessary material updates when awaiting analysis or idle in anatomical mode
-      if (
-        !modeChanged &&
-        !selectionChanged &&
-        (!organ.status || visualizationMode === 'anatomical') &&
-        !hasAnySelection &&
-        pulseBoost === 0
-      ) {
+      // Skip material writes when transition settled and this organ is not pulsing
+      if (!isSettling && pulseBoost === 0) {
         continue;
       }
 
+      const impactHex = organ.status ? getImpactMeta(organ.status).hex : '#D8D4CA';
+      impactScratch.current.set(impactHex);
+
       const materials = getMaterialsList(mesh.material);
       for (const mat of materials) {
-        const origColor = mat.userData?.originalColor;
-        if (mat.color && origColor) {
-          if (visualizationMode === 'impact' && organ.status) {
-            scratchColor.current.copy(origColor).lerp(impactScratch.current, 0.78);
-          } else {
-            scratchColor.current.copy(origColor);
-          }
+        if (isSettling) {
+          const origColor = mat.userData?.originalColor;
+          if (mat.color && origColor) {
+            if (visualizationMode === 'impact' && organ.status) {
+              scratchColor.current.copy(origColor).lerp(impactScratch.current, 0.78);
+            } else {
+              scratchColor.current.copy(origColor);
+            }
 
-          if (hasAnySelection && !isSelected) {
-            scratchColor.current.multiplyScalar(0.56);
-          }
+            if (hasAnySelection && !isSelected) {
+              scratchColor.current.multiplyScalar(0.56);
+            }
 
-          mat.color.lerp(scratchColor.current, step);
+            mat.color.lerp(scratchColor.current, step);
+          }
         }
 
         if ('emissive' in mat && mat.emissive) {
@@ -245,12 +259,17 @@ export function HumanGlbModel({
             targetIntensity = pulseBoost;
           }
 
-          mat.emissive.lerp(targetEmissive, step);
-          mat.emissiveIntensity = THREE.MathUtils.lerp(
-            mat.emissiveIntensity ?? 0,
-            targetIntensity,
-            step
-          );
+          if (isSettling) {
+            mat.emissive.lerp(targetEmissive, step);
+            mat.emissiveIntensity = THREE.MathUtils.lerp(
+              mat.emissiveIntensity ?? 0,
+              targetIntensity,
+              step
+            );
+          } else {
+            mat.emissive.copy(targetEmissive);
+            mat.emissiveIntensity = targetIntensity;
+          }
         }
       }
     }

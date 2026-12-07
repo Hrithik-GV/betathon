@@ -1,5 +1,5 @@
 import { useIsFocused } from '@react-navigation/native';
-import { Canvas } from '@react-three/fiber/native';
+import { Canvas, createEvents } from '@react-three/fiber/native';
 import { Crosshair, Maximize2, Pause, Play, RotateCcw } from 'lucide-react-native';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -23,16 +23,59 @@ import { ModelErrorBoundary } from './ModelErrorBoundary';
 
 const HUMAN_BODY_GLB = require('../../../assets/models/human-body.glb');
 
+/**
+ * Tap-only R3F event adapter: keeps organ tap raycasting (onClick)
+ * while skipping pointermove raycasting during 1-finger orbit drags.
+ */
+function createTapOnlyEvents(store) {
+  const { handlePointer } = createEvents(store);
+  const onClick = handlePointer('onClick');
+
+  return {
+    priority: 1,
+    enabled: true,
+    compute(event, state) {
+      state.pointer.set(
+        (event.offsetX / state.size.width) * 2 - 1,
+        -(event.offsetY / state.size.height) * 2 + 1
+      );
+      state.raycaster.setFromCamera(state.pointer, state.camera);
+    },
+    connected: undefined,
+    handlers: {
+      onClick,
+    },
+    update: () => {},
+    connect: (target) => {
+      const { set, events } = store.getState();
+      events.disconnect?.();
+      set((state) => ({
+        events: { ...state.events, connected: target },
+      }));
+      target.addEventListener('click', onClick, { passive: true });
+    },
+    disconnect: () => {
+      const { set, events } = store.getState();
+      if (events.connected) {
+        events.connected.removeEventListener('click', onClick);
+        set((state) => ({
+          events: { ...state.events, connected: undefined },
+        }));
+      }
+    },
+  };
+}
+
 function MuseumPedestal() {
   return (
     <group position={[0, 0, 0]}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.002, 0]} receiveShadow>
-        <circleGeometry args={[0.52, 48]} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.002, 0]}>
+        <circleGeometry args={[0.52, 40]} />
         <meshStandardMaterial color="#DFDDD6" roughness={0.96} metalness={0} />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.001, 0]} receiveShadow>
-        <planeGeometry args={[4, 4]} />
-        <shadowMaterial transparent opacity={0.14} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.001, 0]}>
+        <circleGeometry args={[0.3, 32]} />
+        <meshBasicMaterial color="#C8C4BA" transparent opacity={0.32} depthWrite={false} />
       </mesh>
     </group>
   );
@@ -439,11 +482,10 @@ export function HumanViewport({ onInteractionChange }) {
             fallback={null}
           >
             <Canvas
-              shadows
+              events={createTapOnlyEvents}
               frameloop={isRenderActive ? 'always' : 'never'}
               camera={{ position: [0, 0.96, 2.55], fov: 38, near: 0.1, far: 25 }}
-              dpr={[1, 1.5]}
-              gl={{ antialias: true, powerPreference: 'high-performance', alpha: true }}
+              gl={{ antialias: false, powerPreference: 'high-performance', alpha: true }}
               style={styles.r3fCanvas}
             >
               <ambientLight intensity={0.78} color="#FAF8F2" />
@@ -452,9 +494,6 @@ export function HumanViewport({ onInteractionChange }) {
                 position={[2.4, 4.2, 2.8]}
                 intensity={1.05}
                 color="#FFFDF7"
-                castShadow
-                shadow-mapSize={[512, 512]}
-                shadow-bias={-0.0004}
               />
               <directionalLight position={[-2.2, 1.8, -2.0]} intensity={0.4} color="#ECE8DE" />
 
