@@ -2,15 +2,23 @@ import { ArrowLeft, Loader2, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { RecommendationsSection } from '../components/recommendations/RecommendationsSection';
 import { useLifestyle } from '../hooks/useLifestyle';
+import { useNutrition } from '../hooks/useNutrition';
 
 export function RecommendationsPage() {
   const { habits, analysis, isAnalyzing, analyzeLifestyle } = useLifestyle();
+  const { entries, totals } = useNutrition();
 
   const habitRows = [
     { label: 'Sleep Duration', value: `${habits.sleep_hours} hrs/night` },
     { label: 'Water Intake', value: `${habits.water_intake_liters} L/day` },
     { label: 'Physical Activity', value: `${habits.exercise_minutes} min/day` },
-    { label: 'Junk Food Frequency', value: habits.junk_food_frequency },
+    {
+      label: 'Nutrition Log',
+      value:
+        entries.length > 0
+          ? `${totals.calories} kcal (${entries.length} logged)`
+          : 'Empty (0 entries)',
+    },
     { label: 'Stress Level', value: habits.stress_level },
     { label: 'Screen Time', value: `${habits.screen_time_hours} hrs/day` },
     { label: 'Smoking', value: habits.smoking ? 'Smoker' : 'Non-Smoker' },
@@ -22,7 +30,7 @@ export function RecommendationsPage() {
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#202420]/15 pb-4">
         <div>
           <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#595E59]">
-            03 / Action Plan & Input Summary
+            04 / Action Plan & Input Summary
           </div>
           <h1 className="mt-1 font-serif text-3xl font-normal text-[#202420]">
             Lifestyle Recommendations
@@ -56,10 +64,16 @@ export function RecommendationsPage() {
 
       {/* Evaluated Input Snapshot */}
       <section className="border border-[#202420]/15 bg-[#F5F3ED]">
-        <div className="border-b border-[#202420]/15 px-5 py-3">
+        <div className="flex items-center justify-between border-b border-[#202420]/15 px-5 py-3">
           <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]">
             Submitted Lifestyle Parameters
           </div>
+          <Link
+            to="/nutrition"
+            className="text-[11px] font-medium text-[#48634D] hover:underline"
+          >
+            Manage Nutrition Log →
+          </Link>
         </div>
         <div className="grid grid-cols-2 divide-y divide-[#202420]/10 sm:grid-cols-4">
           {habitRows.map((row, idx) => (

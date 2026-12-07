@@ -1,9 +1,10 @@
-import { AlertCircle, Loader2, RotateCcw } from 'lucide-react';
+import { AlertCircle, ArrowRight, Loader2, RotateCcw } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useLifestyle } from '../../hooks/useLifestyle';
+import { useNutrition } from '../../hooks/useNutrition';
 import {
   ALCOHOL_OPTIONS,
   HABIT_PRESETS,
-  JUNK_FOOD_OPTIONS,
   SLIDER_CONTROLS,
   SMOKING_OPTIONS,
   STRESS_LEVEL_OPTIONS,
@@ -33,6 +34,8 @@ export function LifestyleControlsPanel() {
     switchToDemoMode,
     clearAnalysisError,
   } = useLifestyle();
+
+  const { entries, totals } = useNutrition();
 
   const sliderByKey = Object.fromEntries(SLIDER_CONTROLS.map((c) => [c.key, c]));
 
@@ -106,7 +109,7 @@ export function LifestyleControlsPanel() {
         </div>
       </div>
 
-      {/* 8 Schema-Aligned Scientific Inputs */}
+      {/* Lifestyle Parameters + Nutrition Module Link */}
       <form onSubmit={handleSubmit} noValidate className="flex flex-col">
         <div className="px-4 py-1">
           <HabitSlider
@@ -143,19 +146,8 @@ export function LifestyleControlsPanel() {
           />
 
           <SegmentedField
-            id="habit-junk-food"
-            index="04"
-            label="Junk Food Frequency"
-            options={JUNK_FOOD_OPTIONS}
-            value={habits.junk_food_frequency}
-            error={validation.fieldErrors.junk_food_frequency}
-            disabled={isAnalyzing}
-            onChange={(val) => updateHabit('junk_food_frequency', val)}
-          />
-
-          <SegmentedField
             id="habit-stress"
-            index="05"
+            index="04"
             label="Stress Level"
             options={STRESS_LEVEL_OPTIONS}
             value={habits.stress_level}
@@ -177,7 +169,7 @@ export function LifestyleControlsPanel() {
 
           <SegmentedField
             id="habit-smoking"
-            index="07"
+            index="06"
             label="Smoking Habits"
             options={SMOKING_OPTIONS}
             value={habits.smoking}
@@ -188,7 +180,7 @@ export function LifestyleControlsPanel() {
 
           <SelectField
             id="habit-alcohol"
-            index="08"
+            index="07"
             label="Alcohol Consumption"
             options={ALCOHOL_OPTIONS}
             value={habits.alcohol_consumption}
@@ -196,6 +188,31 @@ export function LifestyleControlsPanel() {
             disabled={isAnalyzing}
             onChange={(val) => updateHabit('alcohol_consumption', val)}
           />
+
+          {/* 08 Nutrition Module Link */}
+          <div className="border-t border-[#202420]/10 py-3.5">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="flex items-baseline gap-2 text-xs font-medium text-[#202420]">
+                <span className="font-mono text-[10px] text-[#7E827D]">08</span>
+                <span>Nutrition Intake</span>
+              </span>
+              <span className="tabular-nums text-xs font-semibold text-[#202420]">
+                {entries.length > 0 ? `${totals.calories} kcal` : 'Not logged'}
+              </span>
+            </div>
+            <p className="mt-1 text-[11px] leading-snug text-[#595E59]">
+              {entries.length > 0
+                ? `${entries.length} food ${entries.length === 1 ? 'item' : 'items'} logged (${totals.protein_g}g P · ${totals.carbs_g}g C · ${totals.fats_g}g F).`
+                : 'Track meals and packaged foods inside the Nutrition module.'}
+            </p>
+            <Link
+              to="/nutrition"
+              className="mt-2 inline-flex items-center gap-1.5 border border-[#202420]/25 bg-[#E7E5DF]/60 px-2.5 py-1 text-[11px] font-medium text-[#202420] transition-colors hover:border-[#202420] hover:bg-[#E7E5DF]"
+            >
+              <span>Open Nutrition Tracker</span>
+              <ArrowRight className="h-3 w-3" aria-hidden="true" />
+            </Link>
+          </div>
         </div>
 
         {/* Validation / API Error Banner with Retry & Demo Fallback */}

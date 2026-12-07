@@ -2,7 +2,6 @@ export const DEFAULT_LIFESTYLE_INPUTS = {
   sleep_hours: 7.5,
   water_intake_liters: 2.2,
   exercise_minutes: 45,
-  junk_food_frequency: 'low',
   stress_level: 'low',
   screen_time_hours: 5.5,
   smoking: false,
@@ -52,7 +51,7 @@ export const SLIDER_CONTROLS = [
   },
   {
     key: 'screen_time_hours',
-    index: '06',
+    index: '05',
     label: 'Screen Time',
     unit: 'hrs',
     min: 0,
@@ -62,24 +61,6 @@ export const SLIDER_CONTROLS = [
     step: 0.5,
     optimalRange: [0, 6],
     caption: 'Daily work and recreational screen exposure in hours (0–24 hours).',
-  },
-];
-
-export const JUNK_FOOD_OPTIONS = [
-  {
-    value: 'low',
-    label: 'Low',
-    note: 'Infrequent processed snacks; mostly whole-food meals.',
-  },
-  {
-    value: 'moderate',
-    label: 'Moderate',
-    note: 'Occasional processed foods alongside balanced meals.',
-  },
-  {
-    value: 'high',
-    label: 'High',
-    note: 'Frequent ultra-processed meals, fried foods, or sugary snacks.',
   },
 ];
 
@@ -138,7 +119,7 @@ export const ALCOHOL_OPTIONS = [
 export const HABIT_PRESETS = [
   {
     id: 'baseline',
-    label: 'Balanced Baseline',
+    label: 'Standard Baseline',
     code: 'PRE-01',
     habits: { ...DEFAULT_LIFESTYLE_INPUTS },
   },
@@ -150,7 +131,6 @@ export const HABIT_PRESETS = [
       sleep_hours: 5.0,
       water_intake_liters: 1.2,
       exercise_minutes: 15,
-      junk_food_frequency: 'high',
       stress_level: 'high',
       screen_time_hours: 9.0,
       smoking: false,
@@ -165,7 +145,6 @@ export const HABIT_PRESETS = [
       sleep_hours: 6.5,
       water_intake_liters: 1.6,
       exercise_minutes: 15,
-      junk_food_frequency: 'moderate',
       stress_level: 'moderate',
       screen_time_hours: 10.5,
       smoking: false,
@@ -180,7 +159,6 @@ export const HABIT_PRESETS = [
       sleep_hours: 5.5,
       water_intake_liters: 1.3,
       exercise_minutes: 10,
-      junk_food_frequency: 'high',
       stress_level: 'high',
       screen_time_hours: 8.5,
       smoking: true,

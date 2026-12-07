@@ -58,7 +58,7 @@ export function OrgansPage() {
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#202420]/15 pb-4">
         <div>
           <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#595E59]">
-            02 / Anatomical Atlas · {sourceLabel}
+            03 / Anatomical Atlas · {sourceLabel}
           </div>
           <h1 className="mt-1 font-serif text-3xl font-normal text-[#202420]">
             Organ Systems & Lifestyle Observations

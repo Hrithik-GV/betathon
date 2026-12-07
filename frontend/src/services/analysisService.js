@@ -25,8 +25,11 @@ export async function checkBackendHealth(signal) {
  * validates the returned LifestyleAnalysis response schema, and returns
  * display-ready data without silently falling back to mock data.
  */
-export async function fetchBackendLifestyleAnalysis(habits, { signal } = {}) {
-  const payload = buildApiPayload(habits);
+export async function fetchBackendLifestyleAnalysis(
+  habits,
+  { derivedDietTier = 'low', signal } = {}
+) {
+  const payload = buildApiPayload(habits, derivedDietTier);
 
   try {
     const response = await apiClient.post('/api/lifestyle/analyze', payload, {

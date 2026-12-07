@@ -1,0 +1,115 @@
+import { Barcode, Camera, Trash2 } from 'lucide-react';
+import { FoodLogSection } from '../components/nutrition/FoodLogSection';
+import { NutritionScanPanel } from '../components/nutrition/NutritionScanPanel';
+import { NutritionSummaryGrid } from '../components/nutrition/NutritionSummaryGrid';
+import { useNutrition } from '../hooks/useNutrition';
+
+export function NutritionPage() {
+  const {
+    entries,
+    entriesByMeal,
+    totals,
+    macroDistribution,
+    hasMockEntries,
+    activeScanMode,
+    openScanPanel,
+    removeEntry,
+    clearLog,
+    loadSampleMockLog,
+  } = useNutrition();
+
+  return (
+    <div className="space-y-6">
+      {/* Page Masthead & Primary Actions */}
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#202420]/15 pb-4">
+        <div>
+          <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#595E59]">
+            02 / Nutrition Tracking Module
+          </div>
+          <h1 className="mt-1 font-serif text-3xl font-normal text-[#202420]">
+            Daily Nutrition Dashboard
+          </h1>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => openScanPanel('meal')}
+            className={`inline-flex items-center gap-2 border px-4 py-2 text-xs font-medium transition-colors ${
+              activeScanMode === 'meal'
+                ? 'border-[#48634D] bg-[#48634D] text-[#F5F3ED]'
+                : 'border-[#202420] bg-[#202420] text-[#F5F3ED] hover:border-[#48634D] hover:bg-[#48634D]'
+            }`}
+          >
+            <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Scan Meal</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openScanPanel('packaged')}
+            className={`inline-flex items-center gap-2 border px-4 py-2 text-xs font-medium transition-colors ${
+              activeScanMode === 'packaged'
+                ? 'border-[#202420] bg-[#E7E5DF] text-[#202420]'
+                : 'border-[#202420] bg-[#F5F3ED] text-[#202420] hover:bg-[#E7E5DF]'
+            }`}
+          >
+            <Barcode className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Scan Packaged Food</span>
+          </button>
+
+          {entries.length === 0 ? (
+            <button
+              type="button"
+              onClick={loadSampleMockLog}
+              className="border border-[#202420]/20 bg-[#F5F3ED] px-3 py-2 text-[11px] font-medium text-[#595E59] transition-colors hover:border-[#202420] hover:text-[#202420]"
+            >
+              Load Mock Sample
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={clearLog}
+              className="inline-flex items-center gap-1.5 border border-[#202420]/20 bg-[#F5F3ED] px-3 py-2 text-[11px] font-medium text-[#595E59] transition-colors hover:border-[#B84F38] hover:text-[#B84F38]"
+            >
+              <Trash2 className="h-3 w-3" aria-hidden="true" />
+              <span>Clear Log</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Explicit Empty / Mock Development State Notice */}
+      <div className="border border-[#202420]/12 bg-[#E7E5DF]/55 px-4 py-2 text-[11px] text-[#595E59]">
+        {entries.length === 0 ? (
+          <span>
+            <strong className="font-semibold text-[#202420]">No nutrition records logged yet.</strong>{' '}
+            Use <strong className="font-medium text-[#202420]">Scan Meal</strong> or{' '}
+            <strong className="font-medium text-[#202420]">Scan Packaged Food</strong> to add items,
+            or load the labeled development sample.
+          </span>
+        ) : hasMockEntries ? (
+          <span>
+            <strong className="font-mono text-[10px] uppercase tracking-wider text-[#9A6E1F]">
+              Mock Development Data Active:
+            </strong>{' '}
+            Entries tagged as Mock Sample are illustrative development records rather than real user measurements.
+          </span>
+        ) : null}
+      </div>
+
+      {/* Inline Meal / Packaged Scan Drawer */}
+      <NutritionScanPanel />
+
+      {/* Daily Nutrition Summary (Calories, Protein, Carbs, Fats + Fibre, Sugar, Sodium) */}
+      <NutritionSummaryGrid
+        totals={totals}
+        macroDistribution={macroDistribution}
+        entryCount={entries.length}
+      />
+
+      {/* Categorized Daily Food Log (Breakfast, Lunch, Dinner, Snacks) */}
+      <FoodLogSection entriesByMeal={entriesByMeal} onRemoveEntry={removeEntry} />
+    </div>
+  );
+}

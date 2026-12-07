@@ -5,9 +5,10 @@ import { getImpactMeta } from '../../utilities/formatters';
 
 const NAV_ITEMS = [
   { to: '/', index: '01', label: '3D Studio', end: true },
-  { to: '/organs', index: '02', label: 'Organ Atlas', end: false },
-  { to: '/recommendations', index: '03', label: 'Recommendations', end: false },
-  { to: '/methodology', index: '04', label: 'Methodology', end: false },
+  { to: '/nutrition', index: '02', label: 'Nutrition', end: false },
+  { to: '/organs', index: '03', label: 'Organ Atlas', end: false },
+  { to: '/recommendations', index: '04', label: 'Recommendations', end: false },
+  { to: '/methodology', index: '05', label: 'Methodology', end: false },
 ];
 
 export function Header() {

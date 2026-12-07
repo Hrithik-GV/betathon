@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LifestyleContext } from '../hooks/useLifestyle';
+import { useNutrition } from '../hooks/useNutrition';
 import {
   checkBackendHealth,
   fetchBackendLifestyleAnalysis,
@@ -12,6 +13,7 @@ import {
 } from '../utilities/lifestyleValidation';
 
 export function LifestyleProvider({ children }) {
+  const { derivedDietTier } = useNutrition();
   const [habits, setHabits] = useState(DEFAULT_LIFESTYLE_INPUTS);
   const [draftNumbers, setDraftNumbers] = useState({});
   const [activePresetId, setActivePresetId] = useState('baseline');
@@ -53,6 +55,7 @@ export function LifestyleProvider({ children }) {
 
     try {
       const demoResult = await runMockLifestyleAnalysis(targetHabits, {
+        derivedDietTier,
         signal: controller.signal,
         immediate,
       });
@@ -77,7 +80,7 @@ export function LifestyleProvider({ children }) {
         setIsAnalyzing(false);
       }
     }
-  }, []);
+  }, [derivedDietTier]);
 
   const executeBackendAnalysis = useCallback(
     async (targetHabits, { force = false } = {}) => {
@@ -87,7 +90,7 @@ export function LifestyleProvider({ children }) {
         return false;
       }
 
-      const signature = JSON.stringify(targetHabits);
+      const signature = JSON.stringify({ ...targetHabits, derivedDietTier });
 
       // Duplicate submission prevention while identical request is in-flight
       if (isAnalyzingRef.current && lastSubmittedSignatureRef.current === signature && !force) {
@@ -118,6 +121,7 @@ export function LifestyleProvider({ children }) {
 
       try {
         const result = await fetchBackendLifestyleAnalysis(targetHabits, {
+          derivedDietTier,
           signal: controller.signal,
         });
 
@@ -149,7 +153,7 @@ export function LifestyleProvider({ children }) {
         }
       }
     },
-    [analysisError, dataMode, hasPendingChanges]
+    [analysisError, dataMode, derivedDietTier, hasPendingChanges]
   );
 
   // Initial health check & startup analysis

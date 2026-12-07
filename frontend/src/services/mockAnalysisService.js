@@ -30,7 +30,10 @@ function classifyStatus(score) {
  * is unavailable. Mirrors backend/services/health_engine.py so the schema matches
  * identically without disguising demo results as real AI responses.
  */
-export async function runMockLifestyleAnalysis(habits, { signal, immediate = false } = {}) {
+export async function runMockLifestyleAnalysis(
+  habits,
+  { derivedDietTier = 'low', signal, immediate = false } = {}
+) {
   if (!immediate) {
     await new Promise((resolve, reject) => {
       const timer = setTimeout(resolve, MOCK_LATENCY_MS);
@@ -110,16 +113,17 @@ export async function runMockLifestyleAnalysis(habits, { signal, immediate = fal
     );
   }
 
-  if (habits.junk_food_frequency === 'high') {
+  const dietTier = derivedDietTier || habits.junk_food_frequency || 'low';
+  if (dietTier === 'high') {
     pushRule(
-      'Frequent junk food',
-      'Swap processed snacks for whole foods, fruits, and vegetables.',
+      'Elevated sugar/sodium nutritional load',
+      'Balance daily meals with fibre-rich whole foods and lower added sugar or sodium.',
       { heart: 25, stomach: 35, liver: 30 }
     );
-  } else if (habits.junk_food_frequency === 'moderate') {
+  } else if (dietTier === 'moderate') {
     pushRule(
-      'Moderate junk food intake',
-      'Swap processed snacks for whole foods, fruits, and vegetables.',
+      'Moderate sugar/sodium nutritional load',
+      'Balance daily meals with fibre-rich whole foods and lower added sugar or sodium.',
       { heart: 10, stomach: 15, liver: 10 }
     );
   }

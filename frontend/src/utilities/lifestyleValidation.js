@@ -1,6 +1,5 @@
 import {
   ALCOHOL_OPTIONS,
-  JUNK_FOOD_OPTIONS,
   STRESS_LEVEL_OPTIONS,
 } from './habitPresets.js';
 
@@ -11,7 +10,6 @@ export const LIFESTYLE_BOUNDS = {
   screen_time_hours: { min: 0, max: 24, isInteger: false, label: 'Screen time', unit: 'hrs' },
 };
 
-const VALID_JUNK_FOOD = new Set(JUNK_FOOD_OPTIONS.map((o) => o.value));
 const VALID_STRESS = new Set(STRESS_LEVEL_OPTIONS.map((o) => o.value));
 const VALID_ALCOHOL = new Set(ALCOHOL_OPTIONS.map((o) => o.value));
 
@@ -21,7 +19,7 @@ const VALID_ANIMATIONS = new Set(['idle', 'pulse', 'intense_pulse']);
 const VALID_AI_SOURCES = new Set(['gemini', 'rule_based_fallback', 'demo_offline']);
 
 /**
- * Validates all 8 LifestyleInput fields against Member 2's Pydantic constraints.
+ * Validates all user-facing lifestyle parameters against Member 2's Pydantic constraints.
  */
 export function validateLifestyleInputs(rawInputs, draftNumbers = {}) {
   const fieldErrors = {};
@@ -54,10 +52,6 @@ export function validateLifestyleInputs(rawInputs, draftNumbers = {}) {
     }
   });
 
-  if (!VALID_JUNK_FOOD.has(rawInputs.junk_food_frequency)) {
-    fieldErrors.junk_food_frequency = 'Select low, moderate, or high.';
-  }
-
   if (!VALID_STRESS.has(rawInputs.stress_level)) {
     fieldErrors.stress_level = 'Select low, moderate, or high.';
   }
@@ -79,14 +73,18 @@ export function validateLifestyleInputs(rawInputs, draftNumbers = {}) {
 
 /**
  * Builds the strict 8-field LifestyleInput JSON payload expected by POST /api/lifestyle/analyze.
- * Because backend Pydantic uses extra="forbid", no extraneous keys are included.
+ * `junk_food_frequency` is derived internally from logged Nutrition data (defaulting to 'low'
+ * when no entries are logged) so the existing backend contract remains intact.
  */
-export function buildApiPayload(inputs) {
+export function buildApiPayload(inputs, derivedDietTier = 'low') {
+  const safeTier =
+    derivedDietTier === 'high' || derivedDietTier === 'moderate' ? derivedDietTier : 'low';
+
   return {
     sleep_hours: Number(inputs.sleep_hours),
     water_intake_liters: Number(inputs.water_intake_liters),
     exercise_minutes: Math.round(Number(inputs.exercise_minutes)),
-    junk_food_frequency: String(inputs.junk_food_frequency),
+    junk_food_frequency: safeTier,
     stress_level: String(inputs.stress_level),
     screen_time_hours: Number(inputs.screen_time_hours),
     smoking: Boolean(inputs.smoking),
@@ -96,7 +94,6 @@ export function buildApiPayload(inputs) {
 
 /**
  * Validates that a response object conforms to backend LifestyleAnalysis schema.
- * Throws a descriptive Error if required fields or organ entries are missing/invalid.
  */
 export function validateBackendAnalysisResponse(payload) {
   if (!payload || typeof payload !== 'object') {
