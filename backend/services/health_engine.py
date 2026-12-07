@@ -1027,3 +1027,97 @@ def is_day_marked_complete(session_id: str, consumption_date: date) -> bool:
         return consumption_date.isoformat() in bucket.completed_dates
 
 
+# ---------------------------------------------------------------------------
+# Deterministic Daily & Meal-Wise Nutrition Aggregation (Stage 9)
+# ---------------------------------------------------------------------------
+_MEAL_CATEGORIES: Tuple[MealCategory, ...] = ("breakfast", "lunch", "dinner", "snacks")
+
+
+def _aggregate_entry_group(
+    entries: List[FoodEntry],
+) -> Tuple[NutrientValues, Dict[str, NutrientCoverage]]:
+    """Sum nutrients deterministically from confirmed entries without fabricating zeros."""
+    totals_dict: Dict[str, Optional[float]] = {}
+    coverage_dict: Dict[str, NutrientCoverage] = {}
+    total_entries = len(entries)
+
+    for field in CANONICAL_NUTRIENT_FIELDS:
+        known_vals: List[Decimal] = []
+        for entry in entries:
+            val = getattr(entry.calculated_consumed_nutrients, field)
+            if val is not None:
+                known_vals.append(Decimal(str(val)))
+
+        known_count = len(known_vals)
+        unknown_count = total_entries - known_count
+
+        if known_count == 0:
+            totals_dict[field] = None
+        else:
+            totals_dict[field] = _round_nutrient(sum(known_vals, Decimal("0")))
+
+        coverage_dict[field] = NutrientCoverage(
+            known_entries=known_count,
+            unknown_entries=unknown_count,
+            complete=(total_entries > 0 and unknown_count == 0),
+        )
+
+    return NutrientValues(**totals_dict), coverage_dict
+
+
+def aggregate_daily_nutrition(
+    session_id: str,
+    target_date: date,
+) -> DailyNutritionSummary:
+    """Aggregate confirmed daily and meal-wise nutrition for a session and local date."""
+    with _STORAGE_LOCK:
+        bucket = _get_valid_session_locked(session_id)
+        day_entries = [
+            entry
+            for entry in bucket.entries.values()
+            if entry.consumption_date == target_date
+        ]
+        day_complete = target_date.isoformat() in bucket.completed_dates
+
+    totals, coverage = _aggregate_entry_group(day_entries)
+
+    meals: Dict[MealCategory, MealNutritionSummary] = {}  # type: ignore[assignment]
+    for category in _MEAL_CATEGORIES:
+        cat_entries = [e for e in day_entries if e.meal_category == category]
+        cat_totals, _ = _aggregate_entry_group(cat_entries)
+        meals[category] = MealNutritionSummary(
+            entry_count=len(cat_entries),
+            calories_kcal=cat_totals.calories_kcal,
+            totals=cat_totals,
+        )
+
+    estimated_count = 0
+    label_count = 0
+    for entry in day_entries:
+        sources = set(entry.nutrient_provenance.model_dump().values())
+        if "ai_estimated" in sources:
+            estimated_count += 1
+        if "label_extracted" in sources:
+            label_count += 1
+
+    contains_estimates = estimated_count > 0
+    warnings: List[str] = []
+    if not day_entries:
+        warnings.append("No confirmed food entries logged for this date.")
+    elif contains_estimates or any(not cov.complete for cov in coverage.values()):
+        warnings.append("Some nutritional values are estimated or unavailable.")
+
+    return DailyNutritionSummary(
+        date=target_date,
+        entry_count=len(day_entries),
+        totals=totals,
+        meals=meals,
+        nutrient_coverage=coverage,
+        estimated_entry_count=estimated_count,
+        label_derived_entry_count=label_count,
+        day_complete=day_complete,
+        contains_estimates=contains_estimates,
+        warnings=warnings,
+    )
+
+
