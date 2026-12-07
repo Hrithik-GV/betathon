@@ -1,6 +1,7 @@
 import { ArrowRight } from 'lucide-react-native';
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { HistoryView } from '../components/insights/HistoryView';
 import { ScreenLayout } from '../components/layout/ScreenLayout';
 import { HumanViewport } from '../components/viewport/HumanViewport';
 import { useLifestyle } from '../hooks/useLifestyle';
@@ -14,6 +15,7 @@ import { getImpactMeta } from '../utils/formatters';
  */
 export function DashboardScreen({ navigation }) {
   const scrollRef = useRef(null);
+  const [studioView, setStudioView] = useState('current');
   const { analysis, selectedOrgan, analysisError } = useLifestyle();
 
   const handleInteractionChange = useCallback((active) => {
@@ -24,7 +26,32 @@ export function DashboardScreen({ navigation }) {
 
   return (
     <ScreenLayout scrollRef={scrollRef}>
-      <HumanViewport onInteractionChange={handleInteractionChange} />
+      {/* Studio View Mode Switcher: Current vs History */}
+      <View style={styles.studioModeBar}>
+        {[
+          { id: 'current', label: 'Current' },
+          { id: 'history', label: 'History' },
+        ].map((tab) => {
+          const active = studioView === tab.id;
+          return (
+            <Pressable
+              key={tab.id}
+              onPress={() => setStudioView(tab.id)}
+              style={[styles.studioTab, active && styles.studioTabActive]}
+            >
+              <Text style={[styles.studioTabText, active && styles.studioTabTextActive]}>
+                {tab.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {studioView === 'history' ? (
+        <HistoryView onInteractionChange={handleInteractionChange} />
+      ) : (
+        <>
+          <HumanViewport onInteractionChange={handleInteractionChange} />
 
       {/* Focused Context Card & Page Navigation */}
       <View style={styles.summaryCard}>
@@ -172,6 +199,8 @@ export function DashboardScreen({ navigation }) {
           </Pressable>
         </View>
       </View>
+        </>
+      )}
     </ScreenLayout>
   );
 }
@@ -276,5 +305,29 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: COLORS.inkMuted,
     marginTop: 2,
+  },
+  studioModeBar: {
+    flexDirection: 'row',
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.rule,
+    gap: 8,
+  },
+  studioTab: {
+    borderBottomWidth: 2,
+    borderBottomColor: 'transparent',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  studioTabActive: {
+    borderBottomColor: COLORS.forest,
+  },
+  studioTabText: {
+    fontFamily: FONTS.sansMedium,
+    fontSize: 13.5,
+    color: COLORS.inkMuted,
+  },
+  studioTabTextActive: {
+    fontFamily: FONTS.sansSemiBold,
+    color: COLORS.forest,
   },
 });

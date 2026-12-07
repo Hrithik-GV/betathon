@@ -24,7 +24,8 @@ This document summarizes everything built, updated, configured, fixed, and verif
 - **Theme:** `src/theme/tokens.js` (Swiss editorial palette, Manrope/Newsreader typography scale, spacing, structural hairline rules).
 - **Navigation & Screens:**
   - `src/navigation/AppNavigator.js` — Bottom-tab navigator (`Studio`, `What-If`, `Nutrition`, `Habits`, `Insights`) plus hidden direct routes (`Recommendations`, `Methodology`).
-  - `src/screens/DashboardScreen.js` — Interactive 3D Studio screen, selected-organ/overview brief, and 6-section atlas index.
+  - `src/screens/DashboardScreen.js` — Interactive 3D Studio screen (`Current` vs `History` mode), selected-organ/overview brief, and 6-section atlas index.
+  - `src/components/insights/HistoryView.js` — Daily saved simulation snapshot 3D viewer, saved habits, recorded nutrition summary, and saved meals ledger.
   - `src/screens/WhatIfScreen.js` — Hypothetical digital twin comparison (`Current Body` / `What-If Body` / `Compare Both` 3D views, `Score Delta` banner, `Try Optimal Habits`, `Organ Impact Delta` list, and full hypothetical habit controls with `is_what_if=True`).
   - `src/screens/NutritionScreen.js` — Daily Nutrition Dashboard with AI Meal Scanner (`Scan Meal`), Packaged Label Scanner (`Scan Label`), Manual Entry, date stepping, `Mark Day Complete`, `Clear Day`, `NutritionSummaryGrid` + `UserEnergyProfile`, `FoodLogSection` CRUD, and physiological nutrient guide.
   - `src/screens/HabitsScreen.js` — Habit Parameters input screen (`Sleep Duration`, `Sleep Quality`, `Water Intake`, `Physical Activity` + step sensor, `Stress Level`, `Screen Time`, `Sitting Duration`, `Smoking`, `Alcohol`, `Nutrition Intake` card, `Save Day`, and `What-If` checkbox).

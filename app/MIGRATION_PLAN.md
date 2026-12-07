@@ -33,6 +33,7 @@ All FastAPI endpoints on `main` are integrated in `app/src/services/apiClient.js
 | `/api/health` | `GET` | Startup & manual backend probe (`probeBackend`) | `{ status: "healthy", service: "bodyverse-backend" }` | **Integrated** (`checkBackendHealth`) |
 | `/api/lifestyle/analyze` | `POST` | Lifestyle + nutrition rule evaluation, organ metadata & Gemini explanations | `LifestyleInput` (`sleep_quality`, `sitting_hours`, `nutrition_date`, `is_what_if`) + `X-Session-Id` -> `LifestyleAnalysis` | **Integrated** (`fetchBackendLifestyleAnalysis`) |
 | `/api/lifestyle/daily` | `PUT`, `GET` | Persist/retrieve daily lifestyle record | `DailyLifestyleUpsert` -> `DailyLifestyleRecord` | **Integrated** (`saveDailyLifestyle`, `fetchDailyLifestyle`) |
+| `/api/lifestyle/history` | `GET` | Retrieve saved digital twin simulation snapshots by date | `date=YYYY-MM-DD` + `X-Session-Id` -> saved snapshot list | **Integrated** (`fetchSimulationHistory`, `HistoryView.js`) |
 | `/api/nutrition/session` | `POST` | Opaque nutrition/lifestyle session creation | `SessionCreateResponse` (`session_id`) | **Integrated** (`ensureNutritionSession`) |
 | `/api/nutrition/scan/meal` | `POST` | Multimodal AI meal photograph analysis | `multipart/form-data` image -> `MealScanResponse` | **Integrated** (`analyzeMealPhotograph`) |
 | `/api/nutrition/scan/package` | `POST` | Packaged nutrition facts label OCR extraction | `multipart/form-data` image -> `PackageScanResponse` | **Integrated** (`analyzePackagedLabelPhotograph`) |

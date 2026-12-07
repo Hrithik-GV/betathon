@@ -619,6 +619,26 @@ export async function fetchDailyLifestyle(dateKey, { signal } = {}) {
   }
 }
 
+export async function fetchSimulationHistory(dateKey, { signal } = {}) {
+  try {
+    const response = await executeWithSession(
+      (sessionId) =>
+        apiClient.get(ENV.ENDPOINTS.LIFESTYLE_HISTORY, {
+          params: { date: dateKey },
+          headers: { 'X-Session-Id': sessionId },
+          signal,
+        }),
+      { signal }
+    );
+    if (!Array.isArray(response.data)) {
+      throw new Error('Unable to read saved simulation history.');
+    }
+    return response.data;
+  } catch (error) {
+    throw wrapNormalizedError(error, 'Failed to load simulation history.');
+  }
+}
+
 export async function saveDailyLifestyle(payload, { signal } = {}) {
   try {
     const response = await executeWithSession(
