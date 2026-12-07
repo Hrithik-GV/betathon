@@ -1,12 +1,16 @@
 import { Html, useGLTF } from '@react-three/drei';
-import { useEffect, useMemo, useState } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { getStatusMeta } from '../../utilities/formatters';
+import { getImpactMeta } from '../../utilities/formatters';
 import {
   inspectSceneHierarchy,
   OUTER_SHELL_MESH_NAMES,
   resolveOrganIdForMesh,
 } from '../../utilities/organMeshMapping';
+
+const HIGHLIGHT_IVORY = new THREE.Color('#FFFDF8');
+const ZERO_COLOR = new THREE.Color(0x000000);
 
 function cloneMaterialPreservingAppearance(material) {
   if (Array.isArray(material)) {
@@ -15,6 +19,7 @@ function cloneMaterialPreservingAppearance(material) {
   const cloned = material.clone();
   cloned.userData = {
     ...cloned.userData,
+    originalColor: cloned.color ? cloned.color.clone() : new THREE.Color('#D8D4CA'),
     originalEmissive: cloned.emissive ? cloned.emissive.clone() : new THREE.Color(0x000000),
     originalEmissiveIntensity:
       typeof cloned.emissiveIntensity === 'number' ? cloned.emissiveIntensity : 0,
@@ -22,22 +27,9 @@ function cloneMaterialPreservingAppearance(material) {
   return cloned;
 }
 
-function applyHighlightToMaterial(material, emissiveColorHex, intensity) {
-  if (Array.isArray(material)) {
-    material.forEach((mat) => applyHighlightToMaterial(mat, emissiveColorHex, intensity));
-    return;
-  }
-  if (!material) return;
-  if ('emissive' in material && material.emissive) {
-    if (intensity > 0) {
-      material.emissive.set(emissiveColorHex);
-      material.emissiveIntensity = intensity;
-    } else {
-      const orig = material.userData?.originalEmissive;
-      material.emissive.copy(orig || new THREE.Color(0x000000));
-      material.emissiveIntensity = material.userData?.originalEmissiveIntensity ?? 0;
-    }
-  }
+function getMaterialsList(material) {
+  if (!material) return [];
+  return Array.isArray(material) ? material : [material];
 }
 
 function findFirstOrganIntersection(intersections) {
@@ -49,112 +41,117 @@ function findFirstOrganIntersection(intersections) {
 }
 
 /**
- * Loads the team-provided GLB asset via useGLTF, scales and grounds it automatically,
- * clones materials per mesh so organ highlighting never leaks to unrelated meshes,
- * preserves original textures and colors, and exposes real bounding-box focus targets.
+ * Loads Member 3's GLB asset with useGLTF, normalizes scale/grounding,
+ * clones materials per mesh, smoothly interpolates between Original Anatomy
+ * and Lifestyle Impact colors, and keeps selection visually distinct.
  */
 export function HumanGlbModel({
   modelPath,
   organs,
   selectedOrganId,
+  visualizationMode,
   onSelectOrgan,
   onSceneInspected,
 }) {
   const gltf = useGLTF(modelPath);
   const [hoveredOrganId, setHoveredOrganId] = useState(null);
+  const scratchColor = useRef(new THREE.Color());
+  const impactScratch = useRef(new THREE.Color());
 
-  const { normalizedScene, scaleFactor, offset, inspection, organBounds } = useMemo(() => {
-    const clone = gltf.scene.clone(true);
-    const rawBox = new THREE.Box3().setFromObject(clone);
-    const rawSize = new THREE.Vector3();
-    const rawCenter = new THREE.Vector3();
-    rawBox.getSize(rawSize);
-    rawBox.getCenter(rawCenter);
+  const { normalizedScene, scaleFactor, offset, inspection, organBounds, organMeshes } =
+    useMemo(() => {
+      const clone = gltf.scene.clone(true);
+      const rawBox = new THREE.Box3().setFromObject(clone);
+      const rawSize = new THREE.Vector3();
+      const rawCenter = new THREE.Vector3();
+      rawBox.getSize(rawSize);
+      rawBox.getCenter(rawCenter);
 
-    const targetHeight = 1.74;
-    const scale = rawSize.y > 0 ? targetHeight / rawSize.y : 1;
-    const computedOffset = [
-      -rawCenter.x * scale,
-      -rawBox.min.y * scale,
-      -rawCenter.z * scale,
-    ];
+      const targetHeight = 1.74;
+      const scale = rawSize.y > 0 ? targetHeight / rawSize.y : 1;
+      const computedOffset = [
+        -rawCenter.x * scale,
+        -rawBox.min.y * scale,
+        -rawCenter.z * scale,
+      ];
 
-    // Clone materials per mesh and annotate mapped organ IDs
-    clone.traverse((child) => {
-      if (!child.isMesh) return;
+      const interactiveMeshes = [];
 
-      if (child.material) {
-        child.material = cloneMaterialPreservingAppearance(child.material);
-      }
+      clone.traverse((child) => {
+        if (!child.isMesh) return;
 
-      if (OUTER_SHELL_MESH_NAMES.has(child.name)) {
-        // Keep translucent shell visible without blocking internal organ clicks or z-sorting
-        if (!Array.isArray(child.material) && child.material) {
-          child.material.depthWrite = false;
+        if (child.material) {
+          child.material = cloneMaterialPreservingAppearance(child.material);
         }
-        child.raycast = () => null;
-      }
 
-      const organId = resolveOrganIdForMesh(child.name, { organsCatalog: organs });
-      child.userData.organId = organId;
-      child.castShadow = !OUTER_SHELL_MESH_NAMES.has(child.name);
-      child.receiveShadow = true;
-    });
+        if (OUTER_SHELL_MESH_NAMES.has(child.name)) {
+          if (!Array.isArray(child.material) && child.material) {
+            child.material.depthWrite = false;
+          }
+          child.raycast = () => null;
+        }
 
-    // Compute world-space bounding boxes after applying normalized transform
-    const wrapper = new THREE.Group();
-    wrapper.position.set(...computedOffset);
-    wrapper.scale.setScalar(scale);
-    wrapper.add(clone);
-    wrapper.updateMatrixWorld(true);
+        const organId = resolveOrganIdForMesh(child.name, { organsCatalog: organs });
+        child.userData.organId = organId;
+        child.castShadow = !OUTER_SHELL_MESH_NAMES.has(child.name);
+        child.receiveShadow = true;
 
-    const boundsByOrgan = {};
-    clone.traverse((child) => {
-      if (!child.isMesh) return;
-      const organId = child.userData.organId;
-      if (!organId) return;
+        if (organId) {
+          interactiveMeshes.push(child);
+        }
+      });
 
-      const meshBox = new THREE.Box3().setFromObject(child);
-      if (!boundsByOrgan[organId]) {
-        boundsByOrgan[organId] = meshBox;
-      } else {
-        boundsByOrgan[organId].union(meshBox);
-      }
-    });
+      const wrapper = new THREE.Group();
+      wrapper.position.set(...computedOffset);
+      wrapper.scale.setScalar(scale);
+      wrapper.add(clone);
+      wrapper.updateMatrixWorld(true);
 
-    const formattedBounds = {};
-    Object.entries(boundsByOrgan).forEach(([organId, box]) => {
-      const center = new THREE.Vector3();
-      const size = new THREE.Vector3();
-      box.getCenter(center);
-      box.getSize(size);
+      const boundsByOrgan = {};
+      interactiveMeshes.forEach((child) => {
+        const organId = child.userData.organId;
+        const meshBox = new THREE.Box3().setFromObject(child);
+        if (!boundsByOrgan[organId]) {
+          boundsByOrgan[organId] = meshBox;
+        } else {
+          boundsByOrgan[organId].union(meshBox);
+        }
+      });
 
-      const maxDim = Math.max(size.x, size.y, size.z, 0.16);
-      const distance = Math.max(0.78, Math.min(1.35, maxDim * 3.1));
-      const xBias = organId === 'liver' ? -0.28 : 0.28;
+      const formattedBounds = {};
+      Object.entries(boundsByOrgan).forEach(([organId, box]) => {
+        const center = new THREE.Vector3();
+        const size = new THREE.Vector3();
+        box.getCenter(center);
+        box.getSize(size);
 
-      formattedBounds[organId] = {
-        center: [center.x, center.y, center.z],
-        labelAnchor: [
-          center.x + (organId === 'liver' ? -0.18 : 0.18),
-          center.y + 0.04,
-          center.z + 0.06,
-        ],
-        target: [center.x, center.y, center.z],
-        cameraPosition: [center.x + xBias, center.y + 0.08, center.z + distance],
+        const maxDim = Math.max(size.x, size.y, size.z, 0.16);
+        const distance = Math.max(0.78, Math.min(1.35, maxDim * 3.1));
+        const xBias = organId === 'liver' ? -0.28 : 0.28;
+
+        formattedBounds[organId] = {
+          center: [center.x, center.y, center.z],
+          labelAnchor: [
+            center.x + (organId === 'liver' ? -0.18 : 0.18),
+            center.y + 0.04,
+            center.z + 0.06,
+          ],
+          target: [center.x, center.y, center.z],
+          cameraPosition: [center.x + xBias, center.y + 0.08, center.z + distance],
+        };
+      });
+
+      const sceneInspection = inspectSceneHierarchy(clone, organs);
+
+      return {
+        normalizedScene: clone,
+        scaleFactor: scale,
+        offset: computedOffset,
+        inspection: sceneInspection,
+        organBounds: formattedBounds,
+        organMeshes: interactiveMeshes,
       };
-    });
-
-    const sceneInspection = inspectSceneHierarchy(clone, organs);
-
-    return {
-      normalizedScene: clone,
-      scaleFactor: scale,
-      offset: computedOffset,
-      inspection: sceneInspection,
-      organBounds: formattedBounds,
-    };
-  }, [gltf.scene, organs]);
+    }, [gltf.scene, organs]);
 
   useEffect(() => {
     if (typeof onSceneInspected === 'function') {
@@ -162,40 +159,83 @@ export function HumanGlbModel({
     }
   }, [inspection, organBounds, onSceneInspected]);
 
-  // Apply restrained highlight only to hovered / selected organ meshes
-  useEffect(() => {
-    const organById = Object.fromEntries(organs.map((o) => [o.id, o]));
-
-    normalizedScene.traverse((child) => {
-      if (!child.isMesh || !child.material) return;
-      const organId = child.userData.organId;
-      if (!organId) return;
-
-      const isSelected = organId === selectedOrganId;
-      const isHovered = organId === hoveredOrganId;
-      const organ = organById[organId];
-      const statusColor = organ ? getStatusMeta(organ.status).hex : '#48634D';
-
-      if (isSelected) {
-        applyHighlightToMaterial(child.material, statusColor, 0.36);
-      } else if (isHovered) {
-        applyHighlightToMaterial(child.material, '#48634D', 0.22);
-      } else {
-        applyHighlightToMaterial(child.material, '#000000', 0);
-      }
-    });
-  }, [normalizedScene, organs, selectedOrganId, hoveredOrganId]);
-
   useEffect(() => {
     return () => {
       document.body.style.cursor = 'auto';
     };
   }, []);
 
+  // Smooth material color & selection highlight interpolation per frame
+  const organMap = useMemo(
+    () => Object.fromEntries(organs.map((o) => [o.id, o])),
+    [organs]
+  );
+
+  useFrame((_, delta) => {
+    const step = Math.min(1, delta * 5.5);
+
+    for (const mesh of organMeshes) {
+      const organId = mesh.userData.organId;
+      const organ = organMap[organId];
+      if (!organ) continue;
+
+      const isSelected = selectedOrganId === organId;
+      const isHovered = hoveredOrganId === organId;
+      const hasAnySelection = Boolean(selectedOrganId);
+
+      const impactHex = getImpactMeta(organ.impactCategory).hex;
+      impactScratch.current.set(impactHex);
+
+      const materials = getMaterialsList(mesh.material);
+      for (const mat of materials) {
+        const origColor = mat.userData?.originalColor;
+        if (mat.color && origColor) {
+          if (visualizationMode === 'impact') {
+            // Preserve texture shading while shifting strongly toward impact category color
+            scratchColor.current.copy(origColor).lerp(impactScratch.current, 0.78);
+          } else {
+            scratchColor.current.copy(origColor);
+          }
+
+          // Gently recede unselected organs when one organ is actively inspected
+          if (hasAnySelection && !isSelected && !isHovered) {
+            scratchColor.current.multiplyScalar(0.56);
+          }
+
+          mat.color.lerp(scratchColor.current, step);
+        }
+
+        // Selection & hover use crisp neutral ivory emissive lift (distinct from green/amber/rust)
+        if ('emissive' in mat && mat.emissive) {
+          const targetEmissive =
+            isSelected || isHovered
+              ? HIGHLIGHT_IVORY
+              : mat.userData?.originalEmissive || ZERO_COLOR;
+          const targetIntensity = isSelected
+            ? 0.28
+            : isHovered
+              ? 0.18
+              : mat.userData?.originalEmissiveIntensity ?? 0;
+
+          mat.emissive.lerp(targetEmissive, step);
+          mat.emissiveIntensity = THREE.MathUtils.lerp(
+            mat.emissiveIntensity ?? 0,
+            targetIntensity,
+            step
+          );
+        }
+      }
+    }
+  });
+
   const activeTooltipOrganId = hoveredOrganId || selectedOrganId;
-  const activeTooltipOrgan = organs.find((o) => o.id === activeTooltipOrganId);
-  const activeTooltipAnchor = organBounds[activeTooltipOrganId]?.labelAnchor;
-  const tooltipStatus = activeTooltipOrgan ? getStatusMeta(activeTooltipOrgan.status) : null;
+  const activeTooltipOrgan = activeTooltipOrganId ? organMap[activeTooltipOrganId] : null;
+  const activeTooltipAnchor = activeTooltipOrganId
+    ? organBounds[activeTooltipOrganId]?.labelAnchor
+    : null;
+  const tooltipImpact = activeTooltipOrgan
+    ? getImpactMeta(activeTooltipOrgan.impactCategory)
+    : null;
 
   return (
     <group>
@@ -230,8 +270,8 @@ export function HumanGlbModel({
         <primitive object={normalizedScene} />
       </group>
 
-      {/* Clean Museum Tooltip Label */}
-      {activeTooltipOrgan && activeTooltipAnchor && tooltipStatus && (
+      {/* Clean Anatomical Museum Tooltip */}
+      {activeTooltipOrgan && activeTooltipAnchor && tooltipImpact && (
         <Html
           position={activeTooltipAnchor}
           center
@@ -239,10 +279,10 @@ export function HumanGlbModel({
           zIndexRange={[10, 0]}
         >
           <div className="pointer-events-none select-none whitespace-nowrap border border-[#202420]/30 bg-[#F5F3ED] px-2.5 py-1 text-[10px] tracking-wide text-[#202420]">
-            <span className="font-semibold uppercase">{activeTooltipOrgan.shortName}</span>
+            <span className="font-semibold uppercase">{activeTooltipOrgan.name}</span>
             <span className="mx-1.5 text-[#202420]/30">|</span>
-            <span className="tabular-nums font-medium" style={{ color: tooltipStatus.hex }}>
-              {tooltipStatus.shortLabel}
+            <span className="font-medium" style={{ color: tooltipImpact.hex }}>
+              {tooltipImpact.shortLabel}
             </span>
           </div>
         </Html>

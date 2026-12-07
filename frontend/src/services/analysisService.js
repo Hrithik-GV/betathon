@@ -15,7 +15,9 @@ export async function checkBackendHealth() {
 
 /**
  * Submits validated lifestyle inputs to Member 2's FastAPI backend when online,
- * or falls back cleanly to the temporary mock demonstration service.
+ * or falls back cleanly to the modular mock educational analysis service.
+ *
+ * Expected backend response shape mirrors `buildEducationalAnalysis(habits)`.
  */
 export async function analyzeLifestyleInputs(
   habits,
@@ -27,8 +29,8 @@ export async function analyzeLifestyleInputs(
       const payload = response.data;
 
       if (payload && typeof payload === 'object') {
-        const demoFallback = await runMockLifestyleAnalysis(habits, { immediate: true });
-        const mergedOrgans = { ...demoFallback.organs };
+        const template = await runMockLifestyleAnalysis(habits, { immediate: true });
+        const mergedOrgans = { ...template.organs };
 
         if (payload.organs && typeof payload.organs === 'object') {
           Object.keys(mergedOrgans).forEach((organId) => {
@@ -41,19 +43,20 @@ export async function analyzeLifestyleInputs(
           });
         }
 
-        const organList = demoFallback.organList.map((item) => mergedOrgans[item.id]);
+        const organList = template.organList.map((item) => mergedOrgans[item.id]);
 
         return {
           data: {
-            ...demoFallback,
+            ...template,
             ...payload,
-            isDemonstrationData: false,
-            dataLabel: 'FASTAPI ANALYSIS RESPONSE',
+            simulationMode: 'fastapi-backend',
+            isEducationalSimulation: payload.isEducationalSimulation ?? true,
+            dataLabel: payload.dataLabel || 'FASTAPI LIFESTYLE ANALYSIS',
             organs: mergedOrgans,
             organList,
             recommendations: Array.isArray(payload.recommendations)
               ? payload.recommendations
-              : demoFallback.recommendations,
+              : template.recommendations,
             analyzedAt: new Date().toISOString(),
           },
           source: 'fastapi-ai',
@@ -63,7 +66,7 @@ export async function analyzeLifestyleInputs(
       if (error?.name === 'AbortError' || error?.code === 'ERR_CANCELED') {
         throw error;
       }
-      // Fall through to demonstration mock service if backend fails
+      // Fall back smoothly to educational mock simulation
     }
   }
 

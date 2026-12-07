@@ -1,6 +1,6 @@
 import { RefreshCw, RotateCcw } from 'lucide-react';
 import { useLifestyle } from '../../hooks/useLifestyle';
-import { getStatusMeta } from '../../utilities/formatters';
+import { getImpactMeta } from '../../utilities/formatters';
 
 export function Header() {
   const {
@@ -12,7 +12,7 @@ export function Header() {
     probeBackend,
   } = useLifestyle();
 
-  const systemicMeta = getStatusMeta(analysis.systemicStatus);
+  const overallMeta = getImpactMeta(analysis.overallCategory);
 
   return (
     <header className="border-b border-[#202420]/15 bg-[#F5F3ED]">
@@ -27,31 +27,28 @@ export function Header() {
           </a>
           <span className="hidden h-3.5 w-px bg-[#202420]/20 sm:inline-block" aria-hidden="true" />
           <span className="hidden text-[10px] font-semibold uppercase tracking-[0.18em] text-[#595E59] sm:inline">
-            Somatic Habit Atlas · Specimen Study
+            Interactive Lifestyle & Anatomy Atlas
           </span>
         </div>
 
-        {/* Telemetry Readout & Actions */}
+        {/* Educational Status & Actions */}
         <div className="flex flex-wrap items-center gap-4 sm:gap-6">
-          {/* Illustrative Habit Index */}
-          <div className="flex items-center gap-2.5 text-xs">
+          {/* Qualitative Impact Summary */}
+          <div className="flex items-center gap-2 text-xs">
             <span
               className="inline-block h-2 w-2"
-              style={{ backgroundColor: systemicMeta.hex }}
+              style={{ backgroundColor: overallMeta.hex }}
               aria-hidden="true"
             />
             <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]">
-              Habit Alignment
+              Overall Profile:
             </span>
-            <span className="tabular-nums font-semibold text-[#202420]">
-              {analysis.systemicScore}
-              <span className="font-normal text-[#7E827D]">/100</span>
-            </span>
+            <span className="font-medium text-[#202420]">{overallMeta.shortLabel}</span>
           </div>
 
           <span className="hidden h-4 w-px bg-[#202420]/15 md:inline-block" aria-hidden="true" />
 
-          {/* Demonstration / Backend Service Indicator */}
+          {/* Simulation Source Indicator */}
           <button
             type="button"
             onClick={probeBackend}
@@ -69,8 +66,8 @@ export function Header() {
               {isAnalyzing
                 ? 'Analyzing…'
                 : analysisSource === 'fastapi-ai'
-                  ? 'FastAPI AI'
-                  : 'Demo Mock Data'}
+                  ? 'FastAPI Backend'
+                  : 'Educational Simulation'}
             </span>
             <RefreshCw className={`h-2.5 w-2.5 ${isAnalyzing ? 'animate-spin' : ''}`} />
           </button>

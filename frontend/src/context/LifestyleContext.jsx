@@ -3,17 +3,20 @@ import { LifestyleContext } from '../hooks/useLifestyle';
 import { analyzeLifestyleInputs, checkBackendHealth } from '../services/analysisService';
 import { DEFAULT_LIFESTYLE_INPUTS, HABIT_PRESETS } from '../utilities/habitPresets';
 import { LIFESTYLE_BOUNDS, validateLifestyleInputs } from '../utilities/lifestyleValidation';
-import { buildDemonstrationAnalysis } from '../utilities/organModel';
+import { buildEducationalAnalysis } from '../utilities/organModel';
 
 export function LifestyleProvider({ children }) {
   const [habits, setHabits] = useState(DEFAULT_LIFESTYLE_INPUTS);
   const [draftNumbers, setDraftNumbers] = useState({});
   const [activePresetId, setActivePresetId] = useState('baseline');
-  const [selectedOrganId, setSelectedOrganId] = useState('heart');
+
+  // Overview mode when selectedOrganId is null
+  const [selectedOrganId, setSelectedOrganId] = useState(null);
   const [cameraView, setCameraView] = useState('anterior'); // 'anterior' | 'lateral' | 'focused'
+  const [visualizationMode, setVisualizationMode] = useState('impact'); // 'impact' | 'anatomical'
 
   const [analysis, setAnalysis] = useState(() => ({
-    ...buildDemonstrationAnalysis(DEFAULT_LIFESTYLE_INPUTS),
+    ...buildEducationalAnalysis(DEFAULT_LIFESTYLE_INPUTS),
     analyzedAt: new Date().toISOString(),
   }));
   const [analysisSource, setAnalysisSource] = useState('mock-demo');
@@ -29,7 +32,6 @@ export function LifestyleProvider({ children }) {
     [habits, draftNumbers]
   );
 
-  // Initial probe for Member 2's FastAPI service
   const probeBackend = useCallback(async () => {
     const online = await checkBackendHealth();
     setBackendConnected(online);
@@ -181,7 +183,7 @@ export function LifestyleProvider({ children }) {
     setIsAnalyzing(false);
     setHasPendingChanges(false);
     setAnalysis({
-      ...buildDemonstrationAnalysis(defaults),
+      ...buildEducationalAnalysis(defaults),
       analyzedAt: new Date().toISOString(),
     });
     setAnalysisSource('mock-demo');
@@ -193,12 +195,19 @@ export function LifestyleProvider({ children }) {
 
   const selectOrgan = useCallback((organId, focusCamera = false) => {
     setSelectedOrganId(organId);
-    if (focusCamera) {
+    if (organId && focusCamera) {
       setCameraView('focused');
+    } else if (!organId) {
+      setCameraView('anterior');
     }
   }, []);
 
-  const selectedOrgan = analysis.organs[selectedOrganId] || analysis.organList[0];
+  const clearSelectedOrgan = useCallback(() => {
+    setSelectedOrganId(null);
+    setCameraView('anterior');
+  }, []);
+
+  const selectedOrgan = selectedOrganId ? analysis.organs[selectedOrganId] || null : null;
 
   const value = useMemo(
     () => ({
@@ -215,8 +224,11 @@ export function LifestyleProvider({ children }) {
       analysisError,
       hasPendingChanges,
       cameraView,
+      visualizationMode,
       setCameraView,
+      setVisualizationMode,
       setSelectedOrganId: selectOrgan,
+      clearSelectedOrgan,
       updateHabit,
       updateNumericDraft,
       commitNumericDraft,
@@ -241,7 +253,9 @@ export function LifestyleProvider({ children }) {
       analysisError,
       hasPendingChanges,
       cameraView,
+      visualizationMode,
       selectOrgan,
+      clearSelectedOrgan,
       updateHabit,
       updateNumericDraft,
       commitNumericDraft,

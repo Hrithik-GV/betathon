@@ -1,10 +1,10 @@
-import { buildDemonstrationAnalysis } from '../utilities/organModel.js';
+import { buildEducationalAnalysis } from '../utilities/organModel.js';
 
-const MOCK_LATENCY_MS = 380;
+const MOCK_LATENCY_MS = 360;
 
 /**
- * Temporary mock analysis service used while the FastAPI backend is developed
- * separately. All payloads are explicitly marked as non-clinical demonstration data.
+ * Modular mock educational analysis service used until Member 2's FastAPI backend
+ * is connected. Produces non-clinical, clearly labeled educational simulations.
  */
 export async function runMockLifestyleAnalysis(habits, { signal, immediate = false } = {}) {
   if (!immediate) {
@@ -29,7 +29,7 @@ export async function runMockLifestyleAnalysis(habits, { signal, immediate = fal
   }
 
   return {
-    ...buildDemonstrationAnalysis(habits),
+    ...buildEducationalAnalysis(habits),
     analyzedAt: new Date().toISOString(),
   };
 }

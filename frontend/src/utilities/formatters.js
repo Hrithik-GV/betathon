@@ -1,23 +1,26 @@
-export const STATUS_META = {
-  optimal: {
-    label: 'Well Supported',
-    shortLabel: 'Supported',
+export const IMPACT_CATEGORY_META = {
+  supportive: {
+    key: 'supportive',
+    label: 'Supportive lifestyle habits',
+    shortLabel: 'Supportive',
     hex: '#48634D',
     textClass: 'text-[#48634D]',
     bgClass: 'bg-[#48634D]',
     borderClass: 'border-[#48634D]',
   },
-  moderate: {
-    label: 'Moderate Load',
-    shortLabel: 'Moderate',
-    hex: '#8A6D3B',
-    textClass: 'text-[#8A6D3B]',
-    bgClass: 'bg-[#8A6D3B]',
-    borderClass: 'border-[#8A6D3B]',
+  improvable: {
+    key: 'improvable',
+    label: 'Habits worth improving',
+    shortLabel: 'Worth Improving',
+    hex: '#B3832D',
+    textClass: 'text-[#9A6E1F]',
+    bgClass: 'bg-[#B3832D]',
+    borderClass: 'border-[#B3832D]',
   },
-  strained: {
-    label: 'Elevated Habit Load',
-    shortLabel: 'Taxed',
+  adverse: {
+    key: 'adverse',
+    label: 'Potentially adverse lifestyle impact',
+    shortLabel: 'Adverse Impact',
     hex: '#B84F38',
     textClass: 'text-[#B84F38]',
     bgClass: 'bg-[#B84F38]',
@@ -25,14 +28,14 @@ export const STATUS_META = {
   },
 };
 
-export function getStatusMeta(status) {
-  return STATUS_META[status] || STATUS_META.moderate;
-}
+export const IMPACT_CATEGORIES_LIST = [
+  IMPACT_CATEGORY_META.supportive,
+  IMPACT_CATEGORY_META.improvable,
+  IMPACT_CATEGORY_META.adverse,
+];
 
-export function scoreToStatus(score) {
-  if (score >= 74) return 'optimal';
-  if (score >= 52) return 'moderate';
-  return 'strained';
+export function getImpactMeta(category) {
+  return IMPACT_CATEGORY_META[category] || IMPACT_CATEGORY_META.improvable;
 }
 
 export function toRomanNumeral(num) {
