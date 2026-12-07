@@ -1,11 +1,13 @@
-import { Loader2, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { AlertCircle, Loader2, RefreshCw, X } from 'lucide-react';
+import { useState } from 'react';
 import { useNutrition } from '../../hooks/useNutrition';
 import {
   MOCK_MEAL_SCAN_PRESETS,
   MOCK_PACKAGED_FOOD_PRESETS,
 } from '../../services/mockNutritionService';
 import { MEAL_CATEGORIES } from '../../utilities/nutritionModel';
+import { ImageUploader } from '../common/ImageUploader';
+import { MealAnalysisReview } from './MealAnalysisReview';
 
 function NutritionScanPanelInner({ mode }) {
   const {
@@ -13,8 +15,10 @@ function NutritionScanPanelInner({ mode }) {
     scanError,
     scanPreview,
     closeScanPanel,
+    clearScanResult,
     runMealScan,
     runPackagedScan,
+    confirmMealItems,
     confirmScanEntry,
   } = useNutrition();
 
@@ -24,69 +28,60 @@ function NutritionScanPanelInner({ mode }) {
   const [selectedPresetId, setSelectedPresetId] = useState(presets[0].id);
   const [barcodeInput, setBarcodeInput] = useState('');
   const [selectedFile, setSelectedFile] = useState(null);
-  const [previewObjectUrl, setPreviewObjectUrl] = useState(null);
+  const [uploadError, setUploadError] = useState(null);
   const [customMealCategory, setCustomMealCategory] = useState(null);
   const [servings, setServings] = useState(1);
-
-  const objectUrlRef = useRef(null);
-
-  useEffect(() => {
-    return () => {
-      if (objectUrlRef.current) {
-        URL.revokeObjectURL(objectUrlRef.current);
-      }
-    };
-  }, []);
-
-  const handleFileChange = (e) => {
-    const file = e.target.files?.[0] || null;
-    if (objectUrlRef.current) {
-      URL.revokeObjectURL(objectUrlRef.current);
-      objectUrlRef.current = null;
-    }
-    setSelectedFile(file);
-    if (file) {
-      const nextUrl = URL.createObjectURL(file);
-      objectUrlRef.current = nextUrl;
-      setPreviewObjectUrl(nextUrl);
-    } else {
-      setPreviewObjectUrl(null);
-    }
-  };
 
   const effectiveMealCategory =
     customMealCategory || scanPreview?.suggestedMeal || presets[0].suggestedMeal;
 
-  const handleRunScan = (e) => {
+  const handleFileChange = (nextFile) => {
+    setSelectedFile(nextFile);
+    clearScanResult();
+  };
+
+  const handleAnalyzeMeal = (e) => {
+    e.preventDefault();
+    if (!selectedFile || uploadError || isScanning) return;
+    runMealScan({
+      imageFile: selectedFile,
+      mockPresetId: selectedPresetId,
+    });
+  };
+
+  const handleRetryMeal = () => {
+    if (!selectedFile || uploadError || isScanning) return;
+    runMealScan({
+      imageFile: selectedFile,
+      mockPresetId: selectedPresetId,
+    });
+  };
+
+  const handlePackagedLookup = (e) => {
     e.preventDefault();
     setCustomMealCategory(null);
-    if (isMeal) {
-      runMealScan({
-        presetId: selectedPresetId,
-        fileName: selectedFile?.name,
-      });
-    } else {
-      runPackagedScan({
-        presetId: selectedPresetId,
-        barcode: barcodeInput,
-        fileName: selectedFile?.name,
-      });
-    }
+    runPackagedScan({
+      presetId: selectedPresetId,
+      barcode: barcodeInput,
+      fileName: selectedFile?.name,
+    });
   };
 
   return (
     <section
-      aria-label={isMeal ? 'Scan Meal' : 'Scan Packaged Food'}
+      aria-label={isMeal ? 'AI Food Scanner' : 'Packaged Food Scanner'}
       className="border border-[#202420]/25 bg-[#F5F3ED]"
     >
       {/* Panel Header */}
       <div className="flex items-center justify-between border-b border-[#202420]/15 bg-[#E7E5DF]/60 px-5 py-3">
         <div>
           <div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#595E59]">
-            Mock Development Scanner · Illustrative Output Only
+            {isMeal
+              ? 'AI Food Scanner · Backend Gemini Vision (/api/nutrition/analyze-meal)'
+              : 'Packaged Food Scanner · Mock Development Lookup'}
           </div>
           <h2 className="mt-0.5 font-serif text-xl font-normal text-[#202420]">
-            {isMeal ? 'Scan Meal Photograph' : 'Scan Packaged Food Label / Barcode'}
+            {isMeal ? 'Analyze Meal Photograph' : 'Scan Packaged Food Label / Barcode'}
           </h2>
         </div>
 
@@ -94,43 +89,30 @@ function NutritionScanPanelInner({ mode }) {
           type="button"
           onClick={closeScanPanel}
           className="border border-[#202420]/20 bg-[#F5F3ED] p-1.5 text-[#595E59] hover:border-[#202420] hover:text-[#202420]"
-          aria-label="Close scan panel"
+          aria-label="Close scanner"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12">
-        {/* Left: Capture / Development Input Controls */}
+        {/* Left: Reusable Image Uploader & Scan Trigger */}
         <form
-          onSubmit={handleRunScan}
-          className="space-y-4 border-b border-[#202420]/15 p-5 lg:col-span-6 lg:border-b-0 lg:border-r"
+          onSubmit={isMeal ? handleAnalyzeMeal : handlePackagedLookup}
+          className="space-y-4 border-b border-[#202420]/15 p-5 lg:col-span-5 lg:border-b-0 lg:border-r"
         >
-          <div>
-            <label
-              htmlFor="scan-file-input"
-              className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]"
-            >
-              {isMeal ? 'Meal Image Upload (Local Preview)' : 'Nutrition Label Photo (Optional)'}
-            </label>
-            <input
-              id="scan-file-input"
-              type="file"
-              accept="image/*"
-              disabled={isScanning}
-              onChange={handleFileChange}
-              className="mt-1.5 block w-full border border-[#202420]/20 bg-[#F5F3ED] px-3 py-2 text-xs text-[#202420] file:mr-3 file:border file:border-[#202420]/25 file:bg-[#E7E5DF] file:px-2.5 file:py-1 file:text-[11px] file:font-medium file:text-[#202420]"
-            />
-            {previewObjectUrl && (
-              <div className="mt-2.5 border border-[#202420]/15 bg-[#E7E5DF]/40 p-2">
-                <img
-                  src={previewObjectUrl}
-                  alt="Selected food preview"
-                  className="max-h-36 w-auto object-contain"
-                />
-              </div>
-            )}
-          </div>
+          <ImageUploader
+            label={isMeal ? 'Meal Photograph' : 'Nutrition Label Photo (Optional)'}
+            helperText={
+              isMeal
+                ? 'Capture or upload a clear, well-lit photo of your meal (JPEG, PNG, WebP up to 8 MB).'
+                : 'Optionally capture or upload a packaged food label alongside a barcode.'
+            }
+            file={selectedFile}
+            disabled={isScanning}
+            onFileChange={handleFileChange}
+            onValidationError={setUploadError}
+          />
 
           {!isMeal && (
             <div>
@@ -157,7 +139,7 @@ function NutritionScanPanelInner({ mode }) {
               htmlFor="scan-mock-preset"
               className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#595E59]"
             >
-              Development Mock Sample
+              {isMeal ? 'Mock Fallback Sample (If Backend Unavailable)' : 'Development Mock Sample'}
             </label>
             <select
               id="scan-mock-preset"
@@ -168,60 +150,109 @@ function NutritionScanPanelInner({ mode }) {
             >
               {presets.map((preset) => (
                 <option key={preset.id} value={preset.id}>
-                  {preset.name} — {preset.calories} kcal ({preset.servingLabel})
+                  {isMeal
+                    ? preset.label
+                    : `${preset.name} — ${preset.calories} kcal (${preset.servingLabel})`}
                 </option>
               ))}
             </select>
-            <p className="mt-1 text-[11px] text-[#595E59]">
-              Temporary mock scan output for frontend testing until the backend vision/barcode service is added.
-            </p>
           </div>
 
-          <div className="flex items-center gap-2 pt-1">
+          <div className="flex flex-wrap items-center gap-2 pt-1">
             <button
               type="submit"
-              disabled={isScanning}
-              className="inline-flex items-center gap-2 border border-[#202420] bg-[#202420] px-4 py-2 text-xs font-medium text-[#F5F3ED] transition-colors hover:border-[#48634D] hover:bg-[#48634D] disabled:opacity-50"
+              disabled={isScanning || (isMeal && (!selectedFile || Boolean(uploadError)))}
+              className="inline-flex items-center gap-2 border border-[#202420] bg-[#202420] px-4 py-2 text-xs font-medium text-[#F5F3ED] transition-colors hover:border-[#48634D] hover:bg-[#48634D] disabled:cursor-not-allowed disabled:border-[#202420]/25 disabled:bg-[#202420]/30"
             >
               {isScanning && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
               <span>
                 {isScanning
-                  ? 'Analyzing Sample…'
+                  ? isMeal
+                    ? 'Analyzing Meal…'
+                    : 'Looking Up Item…'
                   : isMeal
-                    ? 'Generate Mock Meal Scan'
-                    : 'Lookup Mock Packaged Item'}
+                    ? 'Analyze Meal'
+                    : 'Lookup Packaged Item'}
               </span>
             </button>
+
             <button
               type="button"
               disabled={isScanning}
               onClick={closeScanPanel}
-              className="border border-[#202420]/20 px-3.5 py-2 text-xs font-medium text-[#202420] hover:bg-[#E7E5DF]"
+              className="border border-[#202420]/20 px-3.5 py-2 text-xs font-medium text-[#202420] hover:bg-[#E7E5DF] disabled:opacity-50"
             >
               Cancel
             </button>
           </div>
 
+          {/* Clear Error Message & Retry */}
           {scanError && (
-            <p role="alert" className="text-xs font-medium text-[#B84F38]">
-              {scanError}
-            </p>
+            <div
+              role="alert"
+              className="border border-[#B84F38]/50 bg-[#B84F38]/8 px-3 py-2.5 text-xs text-[#B84F38]"
+            >
+              <div className="flex items-start gap-2">
+                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <div className="flex-1">
+                  <p>{scanError.message}</p>
+                  {isMeal && selectedFile && !uploadError && (
+                    <button
+                      type="button"
+                      disabled={isScanning}
+                      onClick={handleRetryMeal}
+                      className="mt-2 inline-flex items-center gap-1 border border-[#B84F38] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#B84F38] hover:bg-[#B84F38] hover:text-[#F5F3ED]"
+                    >
+                      <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                      <span>Retry Analysis</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
           )}
         </form>
 
-        {/* Right: Parsed / Mock Preview Confirmation */}
-        <div className="flex flex-col justify-between p-5 lg:col-span-6">
-          {!scanPreview ? (
-            <div className="flex flex-1 flex-col justify-center py-6 text-xs text-[#595E59]">
-              <div className="font-mono text-[10px] uppercase tracking-wider text-[#7E827D]">
-                Awaiting Scan Preview
+        {/* Right: Loading State / Editable Meal Review / Packaged Preview */}
+        <div className="flex flex-col justify-between p-5 lg:col-span-7">
+          {isScanning ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex flex-1 flex-col items-start justify-center py-8"
+            >
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#48634D]">
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                <span>
+                  {isMeal
+                    ? 'Processing meal photograph via FastAPI…'
+                    : 'Retrieving packaged food profile…'}
+                </span>
               </div>
-              <p className="mt-1.5 max-w-md leading-relaxed">
-                Run the scan preview on the left to inspect calories, macronutrients, fibre, sugar,
-                and sodium before choosing a meal slot and adding it to your daily food log.
+              <p className="mt-1.5 text-xs text-[#595E59]">
+                Identifying food items, estimating portion sizes, and calculating nutritional values.
               </p>
             </div>
+          ) : !scanPreview ? (
+            <div className="flex flex-1 flex-col justify-center py-6 text-xs text-[#595E59]">
+              <div className="font-mono text-[10px] uppercase tracking-wider text-[#7E827D]">
+                {isMeal ? 'Awaiting Meal Photograph' : 'Awaiting Packaged Item Lookup'}
+              </div>
+              <p className="mt-1.5 max-w-lg leading-relaxed">
+                {isMeal
+                  ? 'Upload, drag-and-drop, or capture a meal photograph on the left, then click Analyze Meal. You will be able to review and edit every detected food item, portion size, and nutrient estimate before logging.'
+                  : 'Enter a barcode or select a sample packaged food item on the left to inspect its nutritional breakdown before logging.'}
+              </p>
+            </div>
+          ) : isMeal ? (
+            <MealAnalysisReview
+              key={scanPreview.scanLabel + (scanPreview.detected_items?.[0]?.id || '')}
+              analysisResult={scanPreview}
+              onConfirmItems={confirmMealItems}
+              onCancel={closeScanPanel}
+            />
           ) : (
+            /* Packaged Food Preview */
             <div className="space-y-4">
               <div className="border-b border-[#202420]/12 pb-3">
                 <div className="font-mono text-[9px] uppercase tracking-wider text-[#9A6E1F]">
@@ -279,7 +310,6 @@ function NutritionScanPanelInner({ mode }) {
                 </div>
               </div>
 
-              {/* Meal Slot & Servings Selection */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label
