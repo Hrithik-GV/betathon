@@ -12,6 +12,7 @@ import {
   validatePackagedPortionInputs,
 } from '../utils/nutritionModel';
 import {
+  API_BASE_URL,
   apiClient,
   ensureNutritionSession,
   invalidateNutritionSession,
@@ -42,6 +43,80 @@ function wrapNormalizedError(error, defaultMessage) {
   err.retryable = normalized.retryable;
   err.manualEntryAvailable = normalized.manualEntryAvailable;
   return err;
+}
+
+async function postScannerMultipart(endpoint, imageAsset, signal) {
+  const part = toMultipartImagePart(imageAsset);
+  if (!part) {
+    const err = new Error('Please select or capture a photograph first.');
+    err.code = 'INVALID_IMAGE';
+    throw err;
+  }
+
+  return executeWithSession(
+    async (sessionId) => {
+      const formData = new FormData();
+      formData.append('image', part);
+
+      const timeoutController = new AbortController();
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        timeoutController.abort();
+      }, SCANNER_TIMEOUT_MS);
+
+      const onExternalAbort = () => timeoutController.abort();
+      if (signal) {
+        if (signal.aborted) {
+          clearTimeout(timer);
+          const cancelErr = new Error('Request cancelled.');
+          cancelErr.name = 'AbortError';
+          throw cancelErr;
+        }
+        signal.addEventListener('abort', onExternalAbort, { once: true });
+      }
+
+      try {
+        const res = await fetch(`${API_BASE_URL}${endpoint}`, {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'X-Session-Id': sessionId,
+          },
+          body: formData,
+          signal: timeoutController.signal,
+        });
+
+        let data = null;
+        try {
+          data = await res.json();
+        } catch {
+          data = null;
+        }
+
+        if (!res.ok) {
+          const httpErr = new Error(`HTTP ${res.status}`);
+          httpErr.response = { status: res.status, data };
+          throw httpErr;
+        }
+
+        return { data };
+      } catch (err) {
+        if (timedOut) {
+          const timeoutErr = new Error('timeout exceeded');
+          timeoutErr.code = 'ECONNABORTED';
+          throw timeoutErr;
+        }
+        throw err;
+      } finally {
+        clearTimeout(timer);
+        if (signal) {
+          signal.removeEventListener('abort', onExternalAbort);
+        }
+      }
+    },
+    { signal }
+  );
 }
 
 /**
@@ -135,34 +210,11 @@ export function validateMealScanResponse(payload) {
  * Never falls back to mock nutritional values when the backend fails.
  */
 export async function analyzeMealPhotograph(imageAsset, { signal } = {}) {
-  const part = toMultipartImagePart(imageAsset);
-  if (!part) {
-    const err = new Error('Please select or capture a photograph first.');
-    err.code = 'INVALID_IMAGE';
-    throw err;
-  }
-
-  const formData = new FormData();
-  formData.append('image', part);
-
   try {
-    const response = await executeWithSession(
-      (sessionId) =>
-        apiClient.post(SCAN_MEAL_ENDPOINT, formData, {
-          headers: {
-            'Content-Type': 'multipart/form-data',
-            'X-Session-Id': sessionId,
-          },
-          transformRequest: (data) => data,
-          timeout: SCANNER_TIMEOUT_MS,
-          signal,
-        }),
-      { signal }
-    );
-
+    const response = await postScannerMultipart(SCAN_MEAL_ENDPOINT, imageAsset, signal);
     return validateMealScanResponse(response.data);
   } catch (error) {
-    if (error?.code === 'UNCLEAR_PHOTOGRAPH') {
+    if (error?.code === 'UNCLEAR_PHOTOGRAPH' || error?.code === 'INVALID_IMAGE') {
       throw error;
     }
     throw wrapNormalizedError(error, 'Unable to analyze meal photograph.');
@@ -268,34 +320,11 @@ export function validatePackageScanResponse(payload) {
  * Uploads a packaged nutrition label photograph to `POST /api/nutrition/scan/package`.
  */
 export async function analyzePackagedLabelPhotograph(imageAsset, { signal } = {}) {
-  const part = toMultipartImagePart(imageAsset);
-  if (!part) {
-    const err = new Error('Please select or capture a photograph first.');
-    err.code = 'INVALID_IMAGE';
-    throw err;
-  }
-
-  const formData = new FormData();
-  formData.append('image', part);
-
   try {
-    const response = await executeWithSession(
-      (sessionId) =>
-        apiClient.post(SCAN_PACKAGE_ENDPOINT, formData, {
-          headers: {
-            'Content-Type': 'multipart/form-data',
-            'X-Session-Id': sessionId,
-          },
-          transformRequest: (data) => data,
-          timeout: SCANNER_TIMEOUT_MS,
-          signal,
-        }),
-      { signal }
-    );
-
+    const response = await postScannerMultipart(SCAN_PACKAGE_ENDPOINT, imageAsset, signal);
     return validatePackageScanResponse(response.data);
   } catch (error) {
-    if (error?.code === 'UNCLEAR_PHOTOGRAPH') {
+    if (error?.code === 'UNCLEAR_PHOTOGRAPH' || error?.code === 'INVALID_IMAGE') {
       throw error;
     }
     throw wrapNormalizedError(error, 'Unable to extract nutritional information from this label.');
