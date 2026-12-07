@@ -5,9 +5,10 @@ educational constants used solely to drive 3D mascot visualization states.
 They are not clinically validated and do not diagnose any medical condition.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field as dataclass_field
 from datetime import date, datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
+import hashlib
 import secrets
 import threading
 import time
@@ -623,4 +624,406 @@ def calculate_nutrition_preview(
         nutrient_provenance=provenance,
         warnings=warnings,
     )
+
+
+# ---------------------------------------------------------------------------
+# Session-Scoped Scan Drafts & Unified Daily Food Log (Stages 7 & 8)
+# Note: Temporary MVP in-memory storage; data is lost on server restart and
+# requires running Uvicorn with a single worker process.
+# ---------------------------------------------------------------------------
+SESSION_TTL_SECONDS = 24 * 60 * 60
+DRAFT_TTL_SECONDS = 30 * 60
+MAX_ACTIVE_SESSIONS = 200
+MAX_DRAFTS_PER_SESSION = 50
+MAX_ENTRIES_PER_SESSION = 500
+MAX_IDEMPOTENCY_KEYS_PER_SESSION = 500
+
+
+class FoodLogError(Exception):
+    """Structured error for session, draft, conflict, and food log failures."""
+
+    def __init__(self, status_code: int, code: str, message: str) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.code = code
+        self.message = message
+
+
+@dataclass
+class _ScanDraftRecord:
+    """Temporary metadata for a pending scan draft (no image bytes retained)."""
+
+    scan_id: str
+    scan_type: str
+    item_ids: Tuple[str, ...]
+    expires_at: float
+    confirmed_item_ids: set[str] = dataclass_field(default_factory=set)
+
+
+@dataclass
+class _SessionBucket:
+    """In-memory isolated state for one opaque MVP session."""
+
+    session_id: str
+    created_at: float
+    expires_at: float
+    drafts: Dict[str, _ScanDraftRecord] = dataclass_field(default_factory=dict)
+    entries: Dict[str, FoodEntry] = dataclass_field(default_factory=dict)
+    idempotency_records: Dict[str, Tuple[str, str]] = dataclass_field(default_factory=dict)
+    completed_dates: set[str] = dataclass_field(default_factory=set)
+
+
+_STORAGE_LOCK = threading.RLock()
+_SESSIONS: Dict[str, _SessionBucket] = {}
+
+
+def _now_utc_iso() -> str:
+    """Return current UTC timestamp in ISO-8601 format."""
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _prune_expired_sessions_locked(now_ts: float) -> None:
+    """Remove expired sessions while holding _STORAGE_LOCK."""
+    expired_ids = [
+        sid for sid, bucket in _SESSIONS.items() if bucket.expires_at <= now_ts
+    ]
+    for sid in expired_ids:
+        _SESSIONS.pop(sid, None)
+
+
+def _prune_expired_drafts_locked(bucket: _SessionBucket, now_ts: float) -> None:
+    """Remove expired scan drafts for a session while holding _STORAGE_LOCK."""
+    expired = [
+        scan_id
+        for scan_id, draft in bucket.drafts.items()
+        if draft.expires_at <= now_ts
+    ]
+    for scan_id in expired:
+        bucket.drafts.pop(scan_id, None)
+
+
+def create_nutrition_session() -> Tuple[str, str]:
+    """Create a new opaque, unpredictable session identifier for MVP isolation."""
+    now_ts = time.time()
+    expires_ts = now_ts + SESSION_TTL_SECONDS
+    session_id = secrets.token_urlsafe(32)
+    expires_iso = datetime.fromtimestamp(expires_ts, tz=timezone.utc).isoformat()
+
+    with _STORAGE_LOCK:
+        _prune_expired_sessions_locked(now_ts)
+        while len(_SESSIONS) >= MAX_ACTIVE_SESSIONS:
+            oldest_sid = min(_SESSIONS, key=lambda k: _SESSIONS[k].created_at)
+            _SESSIONS.pop(oldest_sid, None)
+
+        _SESSIONS[session_id] = _SessionBucket(
+            session_id=session_id,
+            created_at=now_ts,
+            expires_at=expires_ts,
+        )
+    return session_id, expires_iso
+
+
+def _get_valid_session_locked(session_id: Optional[str]) -> _SessionBucket:
+    """Validate session_id and return its bucket while holding _STORAGE_LOCK."""
+    if not session_id or not session_id.strip():
+        raise FoodLogError(
+            401,
+            "MISSING_SESSION",
+            "X-Session-Id header is required for nutrition operations.",
+        )
+    now_ts = time.time()
+    _prune_expired_sessions_locked(now_ts)
+    bucket = _SESSIONS.get(session_id.strip())
+    if bucket is None:
+        raise FoodLogError(
+            401,
+            "INVALID_OR_EXPIRED_SESSION",
+            "Session is invalid or has expired. Create a new session via POST /api/nutrition/session.",
+        )
+    return bucket
+
+
+def register_scan_draft(
+    session_id: str,
+    scan_id: str,
+    scan_type: str,
+    item_ids: List[str],
+) -> None:
+    """Register a temporary scan draft in the owning session without storing images."""
+    now_ts = time.time()
+    with _STORAGE_LOCK:
+        bucket = _get_valid_session_locked(session_id)
+        _prune_expired_drafts_locked(bucket, now_ts)
+        while len(bucket.drafts) >= MAX_DRAFTS_PER_SESSION:
+            oldest_scan = min(bucket.drafts, key=lambda k: bucket.drafts[k].expires_at)
+            bucket.drafts.pop(oldest_scan, None)
+        bucket.drafts[scan_id] = _ScanDraftRecord(
+            scan_id=scan_id,
+            scan_type=scan_type,
+            item_ids=tuple(item_ids),
+            expires_at=now_ts + DRAFT_TTL_SECONDS,
+        )
+
+
+def _payload_hash(payload: FoodEntryCreate) -> str:
+    """Return deterministic SHA-256 hash of a FoodEntryCreate payload."""
+    return hashlib.sha256(payload.model_dump_json().encode("utf-8")).hexdigest()
+
+
+def create_food_entry(
+    session_id: str,
+    payload: FoodEntryCreate,
+    idempotency_key: Optional[str] = None,
+) -> FoodEntry:
+    """Validate, calculate, and persist a confirmed food entry for the session."""
+    now_ts = time.time()
+    req_hash = _payload_hash(payload)
+
+    with _STORAGE_LOCK:
+        bucket = _get_valid_session_locked(session_id)
+
+        if idempotency_key:
+            clean_key = idempotency_key.strip()
+            if clean_key in bucket.idempotency_records:
+                prev_hash, prev_entry_id = bucket.idempotency_records[clean_key]
+                if prev_hash != req_hash:
+                    raise FoodLogError(
+                        409,
+                        "IDEMPOTENCY_CONFLICT",
+                        "Idempotency-Key was already used with a different request payload.",
+                    )
+                existing_entry = bucket.entries.get(prev_entry_id)
+                if existing_entry is not None:
+                    return existing_entry
+
+        # Validate scan draft confirmation if scan_id is supplied
+        if payload.scan_id is not None:
+            _prune_expired_drafts_locked(bucket, now_ts)
+            draft = bucket.drafts.get(payload.scan_id)
+            if draft is None:
+                raise FoodLogError(
+                    404,
+                    "SCAN_DRAFT_NOT_FOUND_OR_EXPIRED",
+                    "Scan draft not found or expired; please re-scan or submit as manual entry.",
+                )
+            item_key = payload.source_item_id or "__default__"
+            if (
+                item_key in draft.confirmed_item_ids
+                and payload.consumption_event_id is None
+            ):
+                raise FoodLogError(
+                    409,
+                    "DUPLICATE_SCAN_CONFIRMATION",
+                    (
+                        "This scan item has already been confirmed. Provide a new "
+                        "consumption_event_id to intentionally log another serving."
+                    ),
+                )
+
+        if len(bucket.entries) >= MAX_ENTRIES_PER_SESSION:
+            raise FoodLogError(
+                429,
+                "FOOD_LOG_CAPACITY_REACHED",
+                "Maximum number of food log entries reached for this session.",
+            )
+
+        consumed_nutrients, provenance, warnings = calculate_consumed_nutrition(
+            nutrition_basis=payload.nutrition_basis,
+            reference_nutrients=payload.reference_nutrients,
+            consumed_quantity=payload.consumed_quantity,
+            reference_quantity=payload.reference_quantity,
+            serving_size=payload.serving_size,
+            source=payload.source,
+            nutrient_provenance=payload.nutrient_provenance,
+            composition_unchanged=payload.composition_unchanged,
+        )
+
+        # Preserve unknown nutrients as null and warn if unacknowledged
+        has_nulls = any(
+            getattr(consumed_nutrients, field) is None
+            for field in CANONICAL_NUTRIENT_FIELDS
+        )
+        if has_nulls and not payload.acknowledge_missing_nutrients:
+            warnings.append(
+                NutritionValidationWarning(
+                    code="UNKNOWN_NUTRIENTS_PRESENT",
+                    message="Some nutritional fields are unknown and preserved as null.",
+                    fields=[
+                        field
+                        for field in CANONICAL_NUTRIENT_FIELDS
+                        if getattr(consumed_nutrients, field) is None
+                    ],
+                )
+            )
+
+        now_iso = _now_utc_iso()
+        entry = FoodEntry(
+            entry_id=str(uuid.uuid4()),
+            scan_id=payload.scan_id,
+            source_item_id=payload.source_item_id,
+            food_name=payload.food_name,
+            meal_category=payload.meal_category,
+            consumption_date=payload.consumption_date,
+            consumed_quantity=payload.consumed_quantity.value,
+            consumed_unit=payload.consumed_quantity.unit,
+            nutrition_basis=payload.nutrition_basis,
+            reference_quantity=payload.reference_quantity,
+            original_reference_nutrients=payload.reference_nutrients,
+            calculated_consumed_nutrients=consumed_nutrients,
+            nutrient_provenance=provenance,
+            confirmation_status="confirmed",
+            warnings=warnings,
+            created_at=now_iso,
+            updated_at=now_iso,
+            revision=1,
+        )
+        bucket.entries[entry.entry_id] = entry
+
+        if payload.scan_id is not None and payload.scan_id in bucket.drafts:
+            item_key = payload.source_item_id or "__default__"
+            bucket.drafts[payload.scan_id].confirmed_item_ids.add(item_key)
+
+        if idempotency_key:
+            if len(bucket.idempotency_records) >= MAX_IDEMPOTENCY_KEYS_PER_SESSION:
+                oldest_key = next(iter(bucket.idempotency_records))
+                bucket.idempotency_records.pop(oldest_key, None)
+            bucket.idempotency_records[idempotency_key.strip()] = (
+                req_hash,
+                entry.entry_id,
+            )
+
+        return entry
+
+
+def list_food_entries(
+    session_id: str,
+    consumption_date: Optional[date] = None,
+    meal_category: Optional[MealCategory] = None,
+) -> List[FoodEntry]:
+    """List confirmed food entries for a session with optional date/meal filters."""
+    with _STORAGE_LOCK:
+        bucket = _get_valid_session_locked(session_id)
+        entries = list(bucket.entries.values())
+        if consumption_date is not None:
+            entries = [e for e in entries if e.consumption_date == consumption_date]
+        if meal_category is not None:
+            entries = [e for e in entries if e.meal_category == meal_category]
+        return sorted(entries, key=lambda e: e.created_at)
+
+
+def get_food_entry(session_id: str, entry_id: str) -> FoodEntry:
+    """Retrieve a single confirmed food entry belonging to the session."""
+    with _STORAGE_LOCK:
+        bucket = _get_valid_session_locked(session_id)
+        entry = bucket.entries.get(entry_id)
+        if entry is None:
+            raise FoodLogError(404, "ENTRY_NOT_FOUND", "Food entry not found.")
+        return entry
+
+
+def update_food_entry(
+    session_id: str,
+    entry_id: str,
+    payload: FoodEntryUpdate,
+) -> FoodEntry:
+    """Update an existing confirmed food entry and recalculate consumed nutrients."""
+    with _STORAGE_LOCK:
+        bucket = _get_valid_session_locked(session_id)
+        existing = bucket.entries.get(entry_id)
+        if existing is None:
+            raise FoodLogError(404, "ENTRY_NOT_FOUND", "Food entry not found.")
+
+        if (
+            payload.expected_revision is not None
+            and payload.expected_revision != existing.revision
+        ):
+            raise FoodLogError(
+                409,
+                "REVISION_CONFLICT",
+                (
+                    f"Entry revision conflict: expected {payload.expected_revision}, "
+                    f"current is {existing.revision}."
+                ),
+            )
+
+        new_qty = payload.consumed_quantity or FoodQuantity(
+            value=existing.consumed_quantity, unit=existing.consumed_unit
+        )
+        new_basis = payload.nutrition_basis or existing.nutrition_basis
+        new_ref_qty = (
+            payload.reference_quantity
+            if payload.reference_quantity is not None
+            else existing.reference_quantity
+        )
+        new_ref_nutrients = (
+            payload.reference_nutrients
+            if payload.reference_nutrients is not None
+            else existing.original_reference_nutrients
+        )
+        new_prov_input = (
+            payload.nutrient_provenance
+            if payload.nutrient_provenance is not None
+            else existing.nutrient_provenance
+        )
+        new_source: NutrientSource = payload.source or "user_corrected"
+
+        consumed_nutrients, provenance, warnings = calculate_consumed_nutrition(
+            nutrition_basis=new_basis,
+            reference_nutrients=new_ref_nutrients,
+            consumed_quantity=new_qty,
+            reference_quantity=new_ref_qty,
+            serving_size=payload.serving_size,
+            source=new_source,
+            nutrient_provenance=new_prov_input,
+        )
+
+        updated = existing.model_copy(
+            update={
+                "food_name": payload.food_name or existing.food_name,
+                "meal_category": payload.meal_category or existing.meal_category,
+                "consumption_date": payload.consumption_date or existing.consumption_date,
+                "consumed_quantity": new_qty.value,
+                "consumed_unit": new_qty.unit,
+                "nutrition_basis": new_basis,
+                "reference_quantity": new_ref_qty,
+                "original_reference_nutrients": new_ref_nutrients,
+                "calculated_consumed_nutrients": consumed_nutrients,
+                "nutrient_provenance": provenance,
+                "warnings": warnings,
+                "updated_at": _now_utc_iso(),
+                "revision": existing.revision + 1,
+            }
+        )
+        bucket.entries[entry_id] = updated
+        return updated
+
+
+def delete_food_entry(session_id: str, entry_id: str) -> None:
+    """Delete a confirmed food entry belonging to the session."""
+    with _STORAGE_LOCK:
+        bucket = _get_valid_session_locked(session_id)
+        if entry_id not in bucket.entries:
+            raise FoodLogError(404, "ENTRY_NOT_FOUND", "Food entry not found.")
+        bucket.entries.pop(entry_id, None)
+
+
+def set_day_completion_status(
+    session_id: str, consumption_date: date, complete: bool
+) -> None:
+    """Explicitly mark a local consumption date as complete or partial."""
+    with _STORAGE_LOCK:
+        bucket = _get_valid_session_locked(session_id)
+        key = consumption_date.isoformat()
+        if complete:
+            bucket.completed_dates.add(key)
+        else:
+            bucket.completed_dates.discard(key)
+
+
+def is_day_marked_complete(session_id: str, consumption_date: date) -> bool:
+    """Return whether a session explicitly marked the given date as complete."""
+    with _STORAGE_LOCK:
+        bucket = _get_valid_session_locked(session_id)
+        return consumption_date.isoformat() in bucket.completed_dates
+
 
